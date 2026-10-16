@@ -7,11 +7,11 @@ from arsenale.content_check import BomError, build_plan, parse_bom, run_audit
 from arsenale.content_check.bom import map_headers, parse_number
 from arsenale.content_check.report import build_report
 from arsenale.content_check.samples import sample_bom
-from arsenale.registry import load_registry, norm_name
+from arsenale.registry import SAMPLE_SUPPLIERS, Registry, Supplier, load_registry, norm_name
 from arsenale.rules import AGREEMENT, ELIGIBLE, NON_ELIGIBLE, RESTRICTED, REVIEW, UNKNOWN, load_rules, normalize_country
 
 RULES = load_rules()
-REG = load_registry()
+REG = load_registry(SAMPLE_SUPPLIERS)
 
 
 def xlsx(rows):
@@ -177,3 +177,40 @@ def test_report_has_all_sheets():
     wb = load_workbook(io.BytesIO(build_report(a.to_dict(), p.to_dict(), "test")))
     assert wb.sheetnames == ["Summary", "Bill of materials", "Plan", "All candidates", "Questions for the client"]
     assert wb["Questions for the client"].max_row == 2   # one question: the distributor line
+
+
+# ---------------------------------------------------------------- public-record suppliers
+def public_registry(**over):
+    base = dict(id="P1", name="Ottica Lariana Srl", vat="IT12345678901", country="IT", role="unverified",
+                categories=("optics",), certifications=(), capacity="unknown", lead_time_weeks=None)
+    sups = [Supplier(**(base | over)),
+            Supplier(id="P2", name="Lens Works GmbH", vat=None, country="DE", role="unverified",
+                     categories=("optics",), certifications=(), capacity="unknown", lead_time_weeks=None,
+                     parent_name="Optics Holdings Inc", parent_country="US"),
+            Supplier(id="P3", name="Lens Works GmbH", vat=None, country="AT", role="unverified",
+                     categories=("optics",), certifications=(), capacity="unknown", lead_time_weeks=None)]
+    return Registry(sups, list(REG.categories.values()), source="test")
+
+
+def test_public_record_supplier_is_a_lead_not_a_confirmation():
+    reg = public_registry()
+    data = xlsx([["Description", "Cost", "Supplier"], ["Camera", 1000, "OTTICA LARIANA S.R.L."]])
+    a = run_audit(parse_bom(data, "x.xlsx"), reg, RULES)
+    l = a.lines[0]
+    assert l.country == "IT" and l.confidence == "low" and l.origin_source == "supplier_public_record"
+    assert "manufacture" in l.question
+    assert a.totals.confirmed == 0 and a.totals.likely == 1000
+
+
+def test_same_name_in_two_countries_is_not_guessed():
+    m = public_registry().match("Lens Works GmbH")
+    assert m.supplier is None and m.method == "ambiguous" and len(m.candidates) == 2
+
+
+def test_foreign_parent_is_flagged_and_excluded_from_substitutes():
+    reg = public_registry()
+    reg2 = Registry([s for s in reg.suppliers if s.country != "AT"], list(reg.categories.values()))
+    data = xlsx([["Description", "Cost", "Manufacturer"], ["Lens", 500, "Lens Works GmbH"]])
+    l = run_audit(parse_bom(data, "x.xlsx"), reg2, RULES).lines[0]
+    assert "foreign_control" in l.flags and "US" in l.note
+    assert [s.id for s in reg2.substitutes("optics", RULES.eligible)] == ["P1"]

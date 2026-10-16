@@ -16,7 +16,7 @@
     <span class="word">ARSENALE</span>
   </a>
   <span class="module">Content Check</span>
-  {% if sample_registry %}<span class="tag tag-sample" title="Substitutes and supplier origins come from a fictional sample registry">Sample supplier registry</span>{% endif %}
+  {% if sample_registry %}<span class="tag tag-sample" title="Substitutes and supplier origins come from a fictional sample registry">Sample supplier registry</span>{% else %}<span class="tag tag-public" title="Firms from public defence procurement records (TED, ANAC); manufacturing role not verified">Public registry · {{ "{:,}".format(registry_size) }} firms</span>{% endif %}
 </header>
 <main>
 {% block main %}{% endblock %}

@@ -1,0 +1,145 @@
+"""Merge the public sources into the supplier registry Content Check reads.
+
+Inputs (whichever exist, all in data/registry/):
+  ted_winners.csv     TED defence awards, EU-wide                        (ted_winners.py)
+  anac_defence.csv    Italian defence awards from ANAC                  (anac_defence.py)
+  enrichment.csv      VIES-checked names and GLEIF ultimate parents     (enrich.py)
+
+Output: data/registry/suppliers_PUBLIC.csv in the registry schema, plus provenance columns.
+
+Every firm gets role "unverified": a contract award shows a firm *sold* something, not that it *makes*
+it. The engine therefore counts a match on these firms as a lead, not as a confirmed origin.
+Categories come from the CPV codes of the awards; the mapping below is a heuristic.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REG = ROOT / "data" / "registry"
+sys.path.insert(0, str(ROOT / "src"))
+from arsenale.registry import norm_name, norm_vat  # noqa: E402
+
+# Longest prefix wins. Component categories match data/categories.csv.
+CPV_CATEGORY = {
+    "302": "computing", "30213": "computing", "30231": "displays",
+    "322": "radio_datalink", "3225": "radio_datalink", "3240": "radio_datalink", "3241": "radio_datalink",
+    "3242": "radio_datalink", "3252": "radio_datalink", "3257": "radio_datalink", "3571": "radio_datalink",
+    "3811": "gnss",
+    "386": "optics", "3865": "optics",
+    "3115": "power_electronics", "3117": "power_electronics",
+    "314": "batteries",
+    "311": "motors",
+    "3121": "connectors", "3122": "connectors",
+    "313": "harness",
+    "317": "pcb",
+    "48": "software", "722": "software",
+    "4453": "machined_parts", "4451": "machined_parts",
+}
+# What a firm works on at system level, for search and display.
+CPV_SEGMENT = {
+    "353": "weapons_ammunition", "2461": "weapons_ammunition", "354": "military_vehicles",
+    "341": "vehicles", "342": "vehicles", "355": "naval", "345": "naval", "356": "aerospace", "347": "aerospace",
+    "357": "military_electronics", "32": "electronics_telecom", "31": "electrical", "30": "computing",
+    "38": "instruments_optics", "48": "software", "72": "it_services", "73": "research",
+    "506": "mro_military", "502": "mro", "5084": "mro_military", "42": "machinery", "358": "soldier_equipment",
+}
+
+
+def lookup(table: dict[str, str], code: str) -> str | None:
+    for n in range(len(code), 1, -1):
+        if code[:n] in table:
+            return table[code[:n]]
+    return None
+
+
+def read(name: str) -> list[dict]:
+    p = REG / name
+    if not p.exists():
+        return []
+    with open(p, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def main() -> int:
+    firms: dict[str, dict] = {}       # canonical key -> firm
+    alias: dict[str, str] = {}        # vat / name key -> canonical key
+
+    def upsert(name: str, country: str, vat: str | None, source: str, row: dict) -> None:
+        v = norm_vat(vat) if vat else None
+        nk = f"{norm_name(name)}|{country}"
+        key = alias.get(v) if v else None
+        key = key or alias.get(nk) or (v or nk)
+        f = firms.setdefault(key, {"name": name, "country": country, "vat": v or "", "sources": set(),
+                                   "awards": 0, "cpv": [], "evidence": [], "size": "", "owner": "",
+                                   "tax_code": "", "last_award": ""})
+        if v and not f["vat"]:
+            f["vat"] = v
+        if v:
+            alias[v] = key
+        alias[nk] = key
+        f["sources"].add(source)
+        f["awards"] += int(row.get("awards") or 0)
+        f["cpv"] += [c for c in (row.get("cpv5") or "").split(";") if c]
+        f["size"] = f["size"] or row.get("size", "")
+        f["owner"] = f["owner"] or row.get("owner_nationality", "")
+        f["tax_code"] = f["tax_code"] or row.get("tax_code", "")
+        f["last_award"] = max(f["last_award"], row.get("last_award", ""))
+        if row.get("ted_notices"):
+            f["evidence"].append("TED " + row["ted_notices"].split(";")[0])
+        if source == "ANAC" and row.get("top_buyers"):
+            f["evidence"].append("ANAC: " + row["top_buyers"].split(";")[0])
+
+    # VAT-bearing rows first so name-only rows fold into them
+    ted = sorted(read("ted_winners.csv"), key=lambda r: not r["vat"])
+    for r in ted:
+        if r.get("industrial") == "1":
+            upsert(r["name"], r["country"], r["vat"], "TED", r)
+    for r in read("anac_defence.csv"):
+        if not r["country"]:
+            continue  # foreign firms in ANAC carry no country field
+        industrial = any(lookup(CPV_SEGMENT, c) not in (None, "it_services", "research")
+                         for c in (r.get("cpv5") or "").split(";") if c)
+        if industrial or int(r.get("supply_awards") or 0) > 0:
+            upsert(r["name"], r["country"], r["vat"] or None, "ANAC", r)
+
+    enrich = {e["key"]: e for e in read("enrichment.csv")}
+    out = []
+    for key, f in firms.items():
+        cats, segs = [], []
+        for c in f["cpv"]:
+            for table, acc in ((CPV_CATEGORY, cats), (CPV_SEGMENT, segs)):
+                hit = lookup(table, c)
+                if hit and hit not in acc:
+                    acc.append(hit)
+        e = enrich.get(key, {})
+        vat = "" if e.get("vat_valid") == "0" else f["vat"]   # VIES says it isn't a VAT number
+        out.append({
+            "id": "P" + hashlib.sha1(key.encode()).hexdigest()[:10],
+            "name": e.get("vies_name") or f["name"], "vat": vat, "vat_verified": e.get("vat_valid", ""), "country": f["country"],
+            "role": "unverified", "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
+            "lead_time_weeks": "", "segments": ";".join(segs[:5]), "size": f["size"],
+            "owner_nationality": f["owner"], "lei": e.get("lei", ""), "parent_name": e.get("parent_name", ""),
+            "parent_country": e.get("parent_country", ""), "awards": f["awards"], "last_award": f["last_award"],
+            "sources": ";".join(sorted(f["sources"])), "evidence": " | ".join(f["evidence"][:2]),
+            "notes": "Public procurement records; manufacturing role not verified",
+            "key": key,
+        })
+    out.sort(key=lambda r: (-r["awards"], r["name"]))
+    path = REG / "suppliers_PUBLIC.csv"
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(out[0]))
+        w.writeheader()
+        w.writerows(out)
+    by_src = {s: sum(1 for r in out if s in r["sources"]) for s in ("TED", "ANAC")}
+    print(f"{len(out)} firms ({by_src}), {sum(1 for r in out if r['categories'])} with a component category "
+          f"-> {path.relative_to(ROOT)}  [{date.today()}]")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -70,7 +70,8 @@ If the supplier is a distributor and no manufacturer is named, the origin stays 
 ### Rules and data
 
 - `rules/safe.toml`: the threshold and the country classes. "Agreement" countries (CA, GB, KR, JP) count as eligible only when switched on. China is set to *review*; RU, BY, IR and KP are *restricted*.
-- `data/suppliers_SAMPLE.csv`: **24 fictional companies.** Swap in a real registry before any client use.
+- `data/registry/suppliers_PUBLIC.csv`: the **public registry**, built from procurement records (see below). The app uses it when it exists. Override with `ARSENALE_SUPPLIERS=path.csv`.
+- `data/suppliers_SAMPLE.csv`: **24 fictional companies.** The sample audit and the tests always use this file.
 - `data/categories.csv`: requalification months and the premium for an EU source, per category. These are **assumptions** and must be calibrated with buyers.
 
 ### Tests
@@ -78,6 +79,30 @@ If the supplier is a distributor and no manufacturer is named, the origin stays 
 ```bash
 pytest
 ```
+
+## Public supplier registry (`pipelines/registry/`)
+
+```bash
+python pipelines/registry/ted_winners.py          # EU: TED defence contract awards (eForms, late 2023 on)
+python pipelines/registry/anac_defence.py         # Italy: ANAC awards by defence buyers or military CPV
+python pipelines/registry/build_registry.py       # merge into data/registry/suppliers_PUBLIC.csv
+python pipelines/registry/enrich.py --limit 500   # VIES VAT check + GLEIF ultimate parent (slow, resumable)
+python pipelines/registry/build_registry.py       # rebuild to pick up the enrichment
+```
+
+| Source | What it gives | Limits |
+|---|---|---|
+| [TED](https://ted.europa.eu) | Winners of defence-directive and military-CPV awards, EU-wide: name, country, VAT or national ID, size, sometimes owner nationality | Structured winner fields only exist from the late-2023 eForms switch. Italy publishes little defence procurement here. |
+| [ANAC](https://dati.anticorruzione.it) | Italian award winners by tax code, filtered by defence buyer or military CPV | Italy only |
+| [VIES](https://ec.europa.eu/taxation_customs/vies/) | Whether a VAT number is valid; registered name | Some member states are down at times; retried later |
+| [GLEIF](https://www.gleif.org) | Legal entity identifier (LEI) and **ultimate parent** | Only firms that hold an LEI; matched on name + country, score ≥ 90 |
+
+What this registry is, and isn't:
+
+- **Every firm is `unverified`.** A contract award shows a firm *sold* something to a defence buyer, not that it *makes* it. A BOM line matched to one of these firms counts as *likely*, never *confirmed*, and generates a question for the client.
+- **Categories come from CPV codes** through a heuristic mapping in `build_registry.py`.
+- **It sees primes and integrators, not the component tier.** Tier-2 and tier-3 suppliers sell to primes, not to ministries, so they rarely appear in procurement data. Covering them needs trade-show exhibitor lists, association member directories and client BOMs.
+- **Foreign control is flagged.** If GLEIF or TED shows a parent outside the eligible countries, the line gets a `foreign_control` note, and the firm is never proposed as a substitute.
 
 ## Pipelines (`pipelines/`)
 

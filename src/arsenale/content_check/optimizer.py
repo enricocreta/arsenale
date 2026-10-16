@@ -27,6 +27,7 @@ class Substitute:
     capacity: str
     requal_months: float
     premium_pct: float
+    verified: bool = True              # False: seen in public procurement records, manufacturing not confirmed
 
 
 @dataclass
@@ -90,7 +91,8 @@ def build_plan(audit: AuditResult, registry: Registry, rules: Rules, margin: flo
         subs = []
         for s in registry.substitutes(l.category, eligible, exclude_ids={l.supplier_id} if l.supplier_id else set()):
             subs.append(Substitute(s.id, s.name, s.country, list(s.certifications), s.capacity,
-                                   cat.requal_months + (1 if s.capacity == "tight" else 0), cat.eu_premium_pct))
+                                   cat.requal_months + (1 if s.capacity == "tight" else 0), cat.eu_premium_pct,
+                                   s.is_verified_manufacturer))
         c = Candidate(l.row, l.label, l.value, l.origin_class, l.country, l.category_label,
                       forced=l.origin_class == RESTRICTED, substitutes=subs)
         if subs:
@@ -136,7 +138,7 @@ def build_plan(audit: AuditResult, registry: Registry, rules: Rules, margin: flo
         eligible_value += c.value + extra
         added += extra
         label = c.label + (" (or confirm its origin first)" if c.origin_class == UNKNOWN else "")
-        steps.append(PlanStep(c.row, label, f"{s.name} ({s.country})", round(extra, 2), s.requal_months,
+        steps.append(PlanStep(c.row, label, f"{s.name} ({s.country}{'' if s.verified else ', unverified'})", round(extra, 2), s.requal_months,
                               eligible_value / total if total else 0.0))
     reaches = bool(total) and eligible_value / total >= target and not any(
         c.forced and not c.has_substitute for c in candidates)

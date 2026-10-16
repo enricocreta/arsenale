@@ -18,7 +18,7 @@ from ..content_check.engine import ORIGIN_LABELS
 from ..content_check.report import build_report
 from ..content_check.samples import sample_bom, template_bom
 from ..db import delete_audit, get_audit, make_sessionmaker, recent_audits, save_audit
-from ..registry import Registry, load_registry
+from ..registry import SAMPLE_SUPPLIERS, Registry, load_registry
 from ..rules import Rules, load_rules
 
 HERE = Path(__file__).parent
@@ -44,20 +44,24 @@ def _auth_dependency():
 def create_app(db_url: str | None = None, registry: Registry | None = None, rules: Rules | None = None) -> FastAPI:
     sm = make_sessionmaker(db_url)
     registry = registry or load_registry()
+    # the sample BOM names fictional firms, so it always runs against the fictional registry
+    sample_reg = registry if "SAMPLE" in registry.source.upper() else load_registry(SAMPLE_SUPPLIERS)
     rules = rules or load_rules()
     app = FastAPI(title="Arsenale Content Check", version=__version__, dependencies=[Depends(_auth_dependency())])
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.globals.update(origin_labels=ORIGIN_LABELS, version=__version__,
-                           sample_registry="SAMPLE" in registry.source.upper())
+                           sample_registry="SAMPLE" in registry.source.upper(),
+                           registry_size=len(registry.suppliers), registry_name=registry.source)
     tpl.env.filters["eur"] = lambda v: f"€{v:,.0f}" if v is not None else "–"
     tpl.env.filters["pct"] = lambda v: f"{v * 100:.1f}%" if v is not None else "–"
 
-    def run(data: bytes, filename: str, product: str, agreements: list[str], margin_pts: float):
+    def run(data: bytes, filename: str, product: str, agreements: list[str], margin_pts: float, reg=None):
+        reg = reg or registry
         bom = parse_bom(data, filename)
-        audit = run_audit(bom, registry, rules, product=product, agreements_on=frozenset(agreements))
+        audit = run_audit(bom, reg, rules, product=product, agreements_on=frozenset(agreements))
         margin = max(0.0, min(margin_pts, 20.0)) / 100
-        plan = build_plan(audit, registry, rules, margin=margin)
+        plan = build_plan(audit, reg, rules, margin=margin)
         return save_audit(sm, product=audit.product, filename=filename, result=audit.to_dict(),
                           plan=plan.to_dict(), margin=margin)
 
@@ -84,7 +88,8 @@ def create_app(db_url: str | None = None, registry: Registry | None = None, rule
 
     @app.post("/audits/sample")
     def create_sample(margin: float = Form(3.0)):
-        a = run(sample_bom(), "sample_bom_FICTIONAL.xlsx", "UAV ground control station (sample)", [], margin)
+        a = run(sample_bom(), "sample_bom_FICTIONAL.xlsx", "UAV ground control station (sample)", [], margin,
+                sample_reg)
         return RedirectResponse(f"/audits/{a.id}", status_code=303)
 
     @app.get("/audits/{audit_id}.json")

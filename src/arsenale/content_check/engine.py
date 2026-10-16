@@ -118,10 +118,17 @@ def resolve_line(line: BomLine, registry: Registry, rules: Rules, agreements_on:
         country, source = man.country, "manufacturer_registry"
         conf = HIGH if man_match.method == "vat" else MEDIUM
         note = f"Manufacturer {man.name} found in the registry ({man.country})."
-    if not country and sup and not sup.is_distributor:
+    if not country and sup and sup.is_verified_manufacturer:
         country, source = sup.country, "supplier_registry"
         conf = MEDIUM
         note = f"Supplier {sup.name} is a manufacturer in the registry ({sup.country}); assumes it makes the part in-house."
+    elif not country and sup and not sup.is_distributor:
+        # found in public procurement records: we know where the firm is, not that it makes this part
+        country, source, conf = sup.country, "supplier_public_record", LOW
+        note = (f"Supplier {sup.name} ({sup.country}) appears in public defence procurement records"
+                + (f" ({sup.evidence})" if sup.evidence else "") + "; whether it manufactures this part is not verified.")
+        question = question or f"Does {sup.name} manufacture this part itself, and in which plant?"
+        flags.append("weak_origin")
     if not country and not distributor and normalize_country(line.supplier_country):
         country, source, conf = normalize_country(line.supplier_country), "supplier_country", LOW
         note = "Only the supplier's country is known; a supplier's country is not the part's origin."
@@ -146,6 +153,15 @@ def resolve_line(line: BomLine, registry: Registry, rules: Rules, agreements_on:
     oclass = rules.classify(country, agreements_on)
     if oclass in (RESTRICTED, REVIEW, AGREEMENT):
         note = (note + " " if note else "") + rules.note(country)
+
+    who = man if source == "manufacturer_registry" else sup if source.startswith("supplier_") else None
+    ctrl = who.control_country if who else None
+    if ctrl and rules.classify(ctrl, agreements_on) != ELIGIBLE:
+        flags.append("foreign_control")
+        parent = who.parent_name or "its owner"
+        note = (note + " " if note else "") + (
+            f"{who.name} is controlled from {ctrl} ({parent}): check SAFE's conditions on control by "
+            "non-eligible countries before counting this supplier.")
 
     cat = _resolve_category(line, registry, man, sup)
     return ResolvedLine(

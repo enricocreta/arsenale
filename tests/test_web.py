@@ -4,13 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
+from arsenale.registry import SAMPLE_SUPPLIERS, load_registry
 from arsenale.web.app import create_app
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.delenv("ARSENALE_PASSWORD", raising=False)
-    return TestClient(create_app(db_url=f"sqlite:///{tmp_path / 'test.db'}"))
+    return TestClient(create_app(db_url=f"sqlite:///{tmp_path / 'test.db'}", registry=load_registry(SAMPLE_SUPPLIERS)))
 
 
 def xlsx(rows):

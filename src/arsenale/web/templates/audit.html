@@ -96,7 +96,7 @@
         <td><span class="tag tag-{{ c.origin_class }}">{{ c.country or '?' }} · {{ origin_labels[c.origin_class] }}</span></td>
         <td>{% if c.substitutes %}
           <select class="w-sub" data-row="{{ c.row }}" aria-label="Substitute for {{ c.label }}">
-          {% for s in c.substitutes %}<option value="{{ loop.index0 }}">{{ s.name }} ({{ s.country }}) · {{ s.requal_months|round|int }} mo · +{{ (s.premium_pct * 100)|round|int }}%{% if s.capacity == 'tight' %} · tight capacity{% endif %}</option>{% endfor %}
+          {% for s in c.substitutes %}<option value="{{ loop.index0 }}">{{ s.name }} ({{ s.country }}) · {{ s.requal_months|round|int }} mo · +{{ (s.premium_pct * 100)|round|int }}%{% if s.capacity == 'tight' %} · tight capacity{% endif %}{% if s.verified is defined and not s.verified %} · unverified{% endif %}</option>{% endfor %}
           </select>
           {% else %}<span class="muted">No eligible substitute in the registry</span>{% endif %}</td>
         <td class="num muted">{{ c.score|round|int if c.substitutes else '–' }}</td>
