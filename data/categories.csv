@@ -1,0 +1,18 @@
+category,label,requal_months,eu_premium_pct,notes
+computing,Rugged computers and processors,6,0.15,ASSUMPTION - calibrate with procurement interviews
+displays,Rugged displays,5,0.12,ASSUMPTION
+radio_datalink,Radios and datalinks,12,0.25,ASSUMPTION - crypto and certification drive long requalification
+gnss,GNSS and navigation receivers,6,0.20,ASSUMPTION
+power_electronics,Power supplies and converters,3,0.15,ASSUMPTION
+batteries,Batteries and cells,6,0.30,ASSUMPTION
+motors,Electric motors and actuators,4,0.12,ASSUMPTION
+connectors,Connectors and switching parts,2,0.05,ASSUMPTION
+harness,Cable harnesses,2,0.05,ASSUMPTION
+pcb,Printed circuit boards and assemblies,3,0.20,ASSUMPTION
+hmi_controls,Joysticks and operator controls,2,0.10,ASSUMPTION
+optics,Cameras and optics,5,0.18,ASSUMPTION
+machined_parts,Machined and structural parts,2,0.08,ASSUMPTION
+composites,Composite structures,4,0.10,ASSUMPTION
+software,Software and firmware,6,0.00,ASSUMPTION - origin of software follows the developer
+masts_antennas,Masts and antennas,3,0.08,ASSUMPTION
+other,Other,4,0.10,ASSUMPTION

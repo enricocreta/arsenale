@@ -1,0 +1,41 @@
+# SAFE (Security Action for Europe) European-content rule, as Arsenale applies it.
+#
+# Regulation text, Art. 16(8): the cost of components originating outside the Union, EEA EFTA States
+# and Ukraine shall not be higher than 35% of the estimated cost of the components of the end product;
+# no component shall be sourced from a third country that contravenes the security and defence
+# interests of the Union or its Member States.
+#
+# Arsenale computes the numbers. Whether a component "originates" in a country, and whether a country
+# is covered by a bilateral agreement, are legal calls. Every report says so and carries a sign-off line.
+
+name = "SAFE Art. 16(8)"
+version = "2026-10"
+threshold = 0.65  # minimum share of component cost from eligible origins
+
+# EU-27, EEA EFTA states, Ukraine
+eligible = [
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+  "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+  "IS", "LI", "NO",
+  "UA",
+]
+
+# Third countries whose participation depends on a bilateral agreement with the EU.
+# Counted as eligible only when the audit switches them on, after counsel confirms the agreement
+# covers the procurement in question.
+[agreement]
+CA = "SAFE participation agreement concluded with Canada; confirm entry into force and scope."
+GB = "Security and Defence Partnership exists; SAFE participation depends on a separate agreement."
+KR = "Security and Defence Partnership exists; SAFE participation depends on a separate agreement."
+JP = "Security and Defence Partnership exists; SAFE participation depends on a separate agreement."
+
+# Origins that block the product regardless of the percentage (sanctioned or hostile states).
+[restricted]
+RU = "Russia: EU sanctions; contravenes the security and defence interests of the Union."
+BY = "Belarus: EU sanctions; contravenes the security and defence interests of the Union."
+IR = "Iran: EU sanctions."
+KP = "North Korea: EU sanctions."
+
+# Origins that do not block the product by rule but need counsel's view before the bid.
+[review]
+CN = "China: assess against the 'security and defence interests' clause before bidding."

@@ -1,0 +1,25 @@
+id,name,vat,country,role,categories,certifications,capacity,lead_time_weeks,notes
+S001,Officine Rossi Srl,IT00000000001,IT,manufacturer,masts_antennas;machined_parts,ISO 9001,spare,8,FICTIONAL sample company
+S002,Meccanica Valtrompia Srl,IT00000000002,IT,manufacturer,machined_parts,AQAP 2110;EN 9100,tight,12,FICTIONAL sample company
+S003,Cablaggi Emiliani Srl,IT00000000003,IT,manufacturer,harness,AQAP 2110,spare,6,FICTIONAL sample company
+S004,Bayern Displays GmbH,DE000000004,DE,manufacturer,displays,AQAP 2110,tight,16,FICTIONAL sample company
+S005,Logiciel Defense SAS,FR00000000005,FR,manufacturer,software,ISO 27001,spare,4,FICTIONAL sample company
+S006,Akumulatory PL Sp. z o.o.,PL0000000006,PL,manufacturer,batteries,ISO 9001,tight,14,FICTIONAL sample company
+S007,Elettronica Padana Srl,IT00000000007,IT,manufacturer,power_electronics,AQAP 2110,spare,10,FICTIONAL sample company
+S008,Volt-Tech GmbH,DE000000008,DE,manufacturer,power_electronics,ISO 9001,spare,14,FICTIONAL sample company
+S009,Controlli Avanzati Srl,IT00000000009,IT,manufacturer,hmi_controls,AQAP 2110,spare,8,FICTIONAL sample company
+S010,Nordic HMI AB,SE0000000010,SE,manufacturer,hmi_controls,ISO 9001,tight,12,FICTIONAL sample company
+S011,RadioLink Europa SAS,FR00000000011,FR,manufacturer,radio_datalink,AQAP 2110,tight,40,FICTIONAL sample company
+S012,SatNav Iberia SL,ES0000000012,ES,manufacturer,gnss,ISO 9001,spare,24,FICTIONAL sample company
+S013,Connettori Lombardi Srl,IT00000000013,IT,manufacturer,connectors,AQAP 2110,spare,4,FICTIONAL sample company
+S014,Elettro Distribuzione Srl,IT00000000014,IT,distributor,connectors;power_electronics;pcb,,unknown,2,FICTIONAL sample company
+S015,Atlantic Tactical Radio Inc,,US,manufacturer,radio_datalink,,unknown,20,FICTIONAL sample company
+S016,Shenzhen Power OEM Co,,CN,manufacturer,power_electronics,,unknown,6,FICTIONAL sample company
+S017,Midlands Control Systems Ltd,GB000000017,GB,manufacturer,hmi_controls,,unknown,8,FICTIONAL sample company
+S018,Pacific Positioning Corp,,US,manufacturer,gnss,,unknown,10,FICTIONAL sample company
+S019,Rhein Rugged Computing GmbH,DE000000019,DE,manufacturer,computing,AQAP 2110,tight,12,FICTIONAL sample company
+S020,Tech Rugged Distribution GmbH,DE000000020,DE,distributor,computing;displays,,unknown,3,FICTIONAL sample company
+S021,Ottica Firenze Srl,IT00000000021,IT,manufacturer,optics,AQAP 2110,spare,10,FICTIONAL sample company
+S022,Compositi Veneto Srl,IT00000000022,IT,manufacturer,composites,EN 9100,spare,8,FICTIONAL sample company
+S023,Motori Brescia Srl,IT00000000023,IT,manufacturer,motors,ISO 9001,tight,10,FICTIONAL sample company
+S024,Baltic Datalink UAB,LT000000024,LT,manufacturer,radio_datalink,ISO 9001,spare,30,FICTIONAL sample company
