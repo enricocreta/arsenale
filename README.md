@@ -1,0 +1,101 @@
+# Arsenale
+
+Industrial-readiness intelligence for European defence. This repository holds the first product, **Content Check**, plus the research pipelines behind the capacity terminal.
+
+## Content Check (v0.1)
+
+Upload a bill of materials. You get back:
+
+- **The European content share**, shown three ways: *confirmed* (origin declared or matched in the supplier registry), *likely* (adds origins that rest only on the supplier's country), and *best case* (assumes every unknown origin turns out European).
+- **A verdict** against SAFE Art. 16(8). The rule: components from outside the EU, EEA-EFTA and Ukraine may make up at most 35% of component cost, and nothing may come from a third country that contravenes EU security interests.
+- **The fastest route above the threshold**: the swaps with the shortest requalification first, then the cheapest. A safety margin is applied on top (3 points by default).
+- **Questions for the client**: who actually makes the parts bought through distributors, and which origins conflict with the registry.
+- **An Excel report** with a counsel sign-off line.
+
+![Audit page](docs/audit.png)
+
+### Run it
+
+```bash
+pip install -e '.[dev]'
+arsenale-check serve            # http://127.0.0.1:8000
+```
+
+Then click **Run the sample audit**. The sample is a fictional UAV ground control station: 12 lines, €55.7k.
+It fails at 60.7% confirmed, and three swaps take it to 69.8% in 3 months for about €540 a unit.
+
+Command line, no browser:
+
+```bash
+arsenale-check bom.xlsx --product "GCS block 2" --report out.xlsx --margin 3
+arsenale-check bom.xlsx --agreement GB     # count GB only once counsel confirms an agreement covers it
+```
+
+Exit codes: `0` pass, `1` at risk, `3` fail, `2` unreadable file.
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ARSENALE_DB_URL` | `sqlite:///~/.arsenale/arsenale.db` | where audits are stored |
+| `ARSENALE_PASSWORD` | unset | turns on HTTP Basic auth |
+| `ARSENALE_USER` | `arsenale` | Basic auth user name |
+
+### Input format
+
+Excel (`.xlsx`) or CSV. Column headers are read in English or Italian. The file needs a description or part number, plus either a unit cost and quantity or an extended cost.
+
+Optional columns, which make the result sharper:
+
+- supplier
+- manufacturer
+- country of origin
+- supplier country
+- supplier VAT number
+- category
+
+The header row can sit below title rows, and total rows are skipped. Download `/template.xlsx` from the running app to get the layout.
+
+### How origin is decided
+
+The sources below are checked in order. The first one that answers sets the origin.
+
+1. **Declared origin** in the file (confidence: high).
+2. **Manufacturer found in the registry**, matched by VAT number or by name (high or medium).
+3. **Supplier found in the registry**, used only when that supplier is itself a manufacturer (medium).
+4. **Supplier country** as a proxy (low). It never counts toward the confirmed share.
+
+If the supplier is a distributor and no manufacturer is named, the origin stays **unknown** and the line becomes a question for the client.
+
+### Rules and data
+
+- `rules/safe.toml`: the threshold and the country classes. "Agreement" countries (CA, GB, KR, JP) count as eligible only when switched on. China is set to *review*; RU, BY, IR and KP are *restricted*.
+- `data/suppliers_SAMPLE.csv`: **24 fictional companies.** Swap in a real registry before any client use.
+- `data/categories.csv`: requalification months and the premium for an EU source, per category. These are **assumptions** and must be calibrated with buyers.
+
+### Tests
+
+```bash
+pytest
+```
+
+## Pipelines (`pipelines/`)
+
+Research tooling behind the capacity terminal (`terminal/terminal.html`):
+
+- **ANAC backlog pipeline**
+- **Capacity model**
+- **AIDA importer**
+- **Geopolitical stress test** on Eurostat Comext trade flows
+
+These need `pip install -e '.[pipelines]'`.
+
+## Ground rules
+
+- Client bills of materials stay private to that client's deployment. Nothing from them feeds a shared dataset.
+- The shared supplier graph is built from public sources only.
+- No brokering of arms, and no public maps of supply chokepoints.
+
+## Disclaimer
+
+Content Check computes shares from the bill of materials, the declared origins and its registry. Two questions are legal calls: whether a component originates in a given country, and whether an agreement covers a third country. Counsel signs them off before a report is relied on in a bid.

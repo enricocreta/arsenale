@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}{{ r.product }}{% endblock %}
+{% block main %}
+{% set th = r.threshold %}
+{% set sh = r.shares %}
+<section class="audit-head">
+  <div>
+    <p class="crumb"><a href="/">Audits</a> / {{ a.filename }}</p>
+    <h1>{{ r.product }}</h1>
+    <p class="muted">{{ a.created_at.strftime('%d %b %Y, %H:%M') }} · {{ r.rules_name }} · {{ r.totals.total|eur }} of components in {{ r.lines|length }} lines{% if r.agreements_on %} · counting {{ r.agreements_on|join(', ') }} as eligible{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/audits/{{ a.id }}/report.xlsx">Download report</a>
+    <a class="btn" href="/audits/{{ a.id }}.json">JSON</a>
+  </div>
+</section>
+
+<div class="verdict verdict-{{ r.status }}">
+  <strong>{{ {'pass':'Passes','at_risk':'At risk','fail':'Fails'}[r.status] }}</strong>
+  <span>{{ r.status_reason }}</span>
+</div>
+
+<section class="meter-block" aria-label="European content against the threshold">
+  <div class="meter" id="meter">
+    <div class="m-best" style="width: {{ (sh.best_case * 100)|round(2) }}%"></div>
+    <div class="m-likely" style="width: {{ (sh.likely * 100)|round(2) }}%"></div>
+    <div class="m-conf" id="m-conf" style="width: {{ (sh.confirmed * 100)|round(2) }}%"></div>
+    <div class="m-line" style="left: {{ (th * 100)|round(2) }}%"><span>{{ (th * 100)|round|int }}% rule</span></div>
+    {% if p.target > th %}<div class="m-line m-target" style="left: {{ (p.target * 100)|round(2) }}%"><span>{{ (p.target * 100)|round(1) }}% target</span></div>{% endif %}
+  </div>
+  <dl class="figures">
+    <div><dt><i class="key k-conf"></i>Confirmed</dt><dd id="f-conf">{{ sh.confirmed|pct }}</dd></div>
+    <div><dt><i class="key k-likely"></i>Likely</dt><dd>{{ sh.likely|pct }}</dd></div>
+    <div><dt><i class="key k-best"></i>Best case</dt><dd>{{ sh.best_case|pct }}</dd></div>
+    <div><dt>Eligible value missing</dt><dd>{{ r.gap_to_threshold|eur }}</dd></div>
+  </dl>
+  <p class="muted small">Confirmed counts only origins that are declared or found in the registry. Likely adds origins resting on a weak proxy. Best case assumes every unknown origin turns out European.</p>
+</section>
+
+{% if r.restricted or r.review %}
+<section>
+  <h2>Deal with these first</h2>
+  <ul class="issues">
+  {% for row in r.restricted %}{% set l = rows[row] %}
+    <li class="issue issue-fail"><span class="tag tag-restricted">Restricted</span> <strong>{{ l.label }}</strong> (row {{ row }}, {{ l.country }}, {{ l.value|eur }}). {{ l.note }}</li>
+  {% endfor %}
+  {% for row in r.review %}{% set l = rows[row] %}
+    <li class="issue issue-warn"><span class="tag tag-review">Legal review</span> <strong>{{ l.label }}</strong> (row {{ row }}, {{ l.country }}, {{ l.value|eur }}). {{ l.note }}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section>
+  <h2>Fastest route to {{ (p.target * 100)|round(1) }}%</h2>
+  {% if p.steps %}
+  <p>{{ p.steps|length }} swap{{ 's' if p.steps|length != 1 }}, about {{ p.added_cost|eur }} more per unit, longest requalification {{ p.longest_requal_months|round|int }} months. Unconfirmed origins are treated as non-European here: confirming them may make some swaps unnecessary.</p>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>Component</th><th>Switch to</th><th class="num">Added cost</th><th class="num">Requalification</th><th class="num">Confirmed share after</th></tr></thead>
+    <tbody>
+    {% for s in p.steps %}
+      <tr><td>{{ loop.index }}</td><td>{{ s.label }} <span class="muted">row {{ s.row }}</span></td><td>{{ s.substitute }}</td>
+        <td class="num">{{ s.added_cost|eur }}</td><td class="num">{{ s.requal_months|round|int }} mo</td><td class="num">{{ s.confirmed_share_after|pct }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif r.status == 'pass' %}
+  <p>No swaps needed: confirmed content already meets the target.</p>
+  {% endif %}
+  {% if not p.reaches_threshold %}
+  <div class="alert alert-fail">The registry has no eligible substitute for enough of the non-European parts to reach the target. {% if p.no_substitute %}No substitute found for rows {{ p.no_substitute|join(', ') }}: these are the real bottlenecks.{% endif %}</div>
+  {% endif %}
+</section>
+
+{% if p.candidates %}
+<section>
+  <h2>Try other combinations</h2>
+  <p class="muted">Tick swaps and assumed confirmations; the share updates as you go. This doesn't change the saved audit.</p>
+  <div class="whatif-sum" aria-live="polite">
+    <div><span class="muted">Confirmed share</span> <strong id="w-share">–</strong></div>
+    <div><span class="muted">Added cost</span> <strong id="w-cost">–</strong></div>
+    <div><span class="muted">Longest requalification</span> <strong id="w-months">–</strong></div>
+    <div><strong id="w-verdict">–</strong></div>
+  </div>
+  <div class="table-wrap">
+  <table class="table" id="whatif">
+    <thead><tr><th scope="col">Swap</th><th>Component</th><th class="num">Value</th><th>Now</th><th>Substitute</th><th class="num">Score</th></tr></thead>
+    <tbody>
+    {% for c in p.candidates %}
+      <tr>
+        <td>{% if c.substitutes %}<input type="checkbox" class="w-swap" data-row="{{ c.row }}" aria-label="Swap {{ c.label }}">{% endif %}</td>
+        <td>{{ c.label }} <span class="muted">row {{ c.row }}</span></td>
+        <td class="num">{{ c.value|eur }}</td>
+        <td><span class="tag tag-{{ c.origin_class }}">{{ c.country or '?' }} · {{ origin_labels[c.origin_class] }}</span></td>
+        <td>{% if c.substitutes %}
+          <select class="w-sub" data-row="{{ c.row }}" aria-label="Substitute for {{ c.label }}">
+          {% for s in c.substitutes %}<option value="{{ loop.index0 }}">{{ s.name }} ({{ s.country }}) · {{ s.requal_months|round|int }} mo · +{{ (s.premium_pct * 100)|round|int }}%{% if s.capacity == 'tight' %} · tight capacity{% endif %}</option>{% endfor %}
+          </select>
+          {% else %}<span class="muted">No eligible substitute in the registry</span>{% endif %}</td>
+        <td class="num muted">{{ c.score|round|int if c.substitutes else '–' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if p.confirmations %}
+  <h3>Assume origin confirmed as European</h3>
+  <div class="checks">
+  {% for row in p.confirmations %}{% set l = rows[row] %}
+    <label class="check"><input type="checkbox" class="w-conf" data-row="{{ row }}"> {{ l.label }} <span class="muted">({{ l.value|eur }})</span></label>
+  {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if r.questions %}
+<section>
+  <h2>Questions for the client</h2>
+  <p class="muted">The same list is the last sheet of the report, with a column for their answers.</p>
+  <ol class="questions">
+  {% for row in r.questions %}{% set l = rows[row] %}
+    <li><strong>{{ l.label }}</strong> <span class="muted">row {{ row }}{% if l.part_number %}, {{ l.part_number }}{% endif %}</span><br>{{ l.question }}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<section>
+  <h2>Bill of materials</h2>
+  <div class="table-wrap">
+  <table class="table table-dense">
+    <thead><tr><th class="num">Row</th><th>Component</th><th>Supplier</th><th class="num">Value</th><th>Origin</th><th>Source</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for l in r.lines %}
+      <tr>
+        <td class="num muted">{{ l.row }}</td>
+        <td>{{ l.label }}{% if l.part_number %}<br><span class="muted small">{{ l.part_number }} · {{ l.category_label }}</span>{% endif %}</td>
+        <td>{{ l.supplier or '–' }}{% if l.manufacturer %}<br><span class="muted small">made by {{ l.manufacturer }}</span>{% endif %}</td>
+        <td class="num">{{ l.value|eur }}</td>
+        <td><span class="tag tag-{{ l.origin_class }}">{{ l.country or '?' }} · {{ origin_labels[l.origin_class] }}</span></td>
+        <td class="small">{{ l.origin_source.replace('_', ' ') }}<br><span class="muted">{{ l.confidence }} confidence</span></td>
+        <td class="small">{{ l.note }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <details class="small">
+    <summary>How the file was read</summary>
+    <ul>{% for k, v in r.column_mapping.items() %}<li>{{ k.replace('_', ' ') }} ← “{{ v }}”</li>{% endfor %}</ul>
+    {% if r.warnings %}<p><strong>Warnings</strong></p><ul>{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+    <p class="muted">Supplier registry: {{ r.registry_source }}</p>
+  </details>
+</section>
+
+<script type="application/json" id="audit-data">{{ client_json|safe }}</script>
+{% endblock %}
+{% block scripts %}<script src="/static/whatif.js"></script>{% endblock %}

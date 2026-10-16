@@ -79,7 +79,7 @@ COUNTRY_ALIASES = {
     "lettonia": "LV", "lithuania": "LT", "lituania": "LT", "luxembourg": "LU", "lussemburgo": "LU",
     "malta": "MT", "cyprus": "CY", "cipro": "CY", "norway": "NO", "norvegia": "NO",
     "iceland": "IS", "islanda": "IS", "liechtenstein": "LI", "ukraine": "UA", "ucraina": "UA",
-    "switzerland": "CH", "svizzera": "CH", "united kingdom": "GB", "uk": "GB", "regno unito": "GB",
+    "switzerland": "CH", "svizzera": "CH", "united kingdom": "GB", "uk": "GB", "el": "GR", "regno unito": "GB",
     "great britain": "GB", "england": "GB", "united states": "US", "usa": "US", "stati uniti": "US",
     "u.s.": "US", "us": "US", "canada": "CA", "china": "CN", "cina": "CN", "prc": "CN",
     "taiwan": "TW", "japan": "JP", "giappone": "JP", "south korea": "KR", "korea": "KR",
@@ -99,6 +99,9 @@ def normalize_country(value: object) -> str | None:
     s = str(value).strip()
     if not s or s.lower() in {"nan", "none", "n/a", "na", "-", "?", "unknown", "sconosciuto"}:
         return None
+    alias = COUNTRY_ALIASES.get(s.lower())
+    if alias:
+        return alias
     if len(s) == 2 and s.isalpha():
         return s.upper()
-    return COUNTRY_ALIASES.get(s.lower())
+    return None

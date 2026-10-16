@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}New audit{% endblock %}
+{% block main %}
+<section class="intro">
+  <h1>Does this product pass SAFE's 65% rule?</h1>
+  <p class="lead">Upload the bill of materials. You get the European content share, what is still unknown, and the fastest set of swaps to get above the threshold.</p>
+</section>
+
+{% if error %}<div class="alert alert-fail" role="alert">{{ error }}</div>{% endif %}
+
+<div class="grid-2">
+  <form class="card" action="/audits" method="post" enctype="multipart/form-data">
+    <h2>New audit</h2>
+    <label class="field">
+      <span>Product</span>
+      <input type="text" name="product" placeholder="UAV ground control station, block 2" maxlength="200">
+    </label>
+    <label class="field">
+      <span>Bill of materials</span>
+      <input type="file" name="file" accept=".xlsx,.xlsm,.csv" required>
+      <small>Excel or CSV, up to 5 MB. Needs a description or part number and a cost per line. <a href="/template.xlsx">Download the template</a>.</small>
+    </label>
+    <fieldset class="field">
+      <legend>Count these agreement countries as eligible</legend>
+      <small>Only after counsel confirms the agreement covers this procurement.</small>
+      <div class="checks">
+      {% for code, note in agreements.items() %}
+        <label class="check" title="{{ note }}"><input type="checkbox" name="agreements" value="{{ code }}"> {{ code }}</label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    <label class="field field-inline">
+      <span>Safety margin above {{ (rules.threshold * 100)|round|int }}%</span>
+      <input type="number" name="margin" value="3" min="0" max="20" step="0.5"> <span class="muted">points</span>
+    </label>
+    <button class="btn btn-primary" type="submit">Run the audit</button>
+  </form>
+
+  <div class="card card-quiet">
+    <h2>Try it on a sample</h2>
+    <p>A fictional UAV ground control station: twelve components, one bought through a distributor, one Chinese power supply, a US radio.</p>
+    <form action="/audits/sample" method="post">
+      <input type="hidden" name="margin" value="3">
+      <button class="btn" type="submit">Run the sample audit</button>
+    </form>
+    <p class="muted small"><a href="/sample.xlsx">Download the sample file</a> to see the format.</p>
+  </div>
+</div>
+
+<section>
+  <h2>Recent audits</h2>
+  {% if audits %}
+  <table class="table">
+    <thead><tr><th>Product</th><th>File</th><th>Date</th><th class="num">Confirmed</th><th>Result</th><th></th></tr></thead>
+    <tbody>
+    {% for a in audits %}
+      <tr>
+        <td><a href="/audits/{{ a.id }}">{{ a.product }}</a></td>
+        <td class="muted">{{ a.filename }}</td>
+        <td class="muted">{{ a.created_at.strftime('%d %b %Y, %H:%M') }}</td>
+        <td class="num">{{ a.confirmed_share|pct }}</td>
+        <td><span class="status status-{{ a.status }}">{{ {'pass':'Passes','at_risk':'At risk','fail':'Fails'}[a.status] }}</span></td>
+        <td class="num">
+          <form action="/audits/{{ a.id }}/delete" method="post" class="inline">
+            <button class="link-btn" type="submit" aria-label="Delete audit of {{ a.product }}">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No audits yet. Upload a bill of materials or run the sample.</p>
+  {% endif %}
+</section>
+{% endblock %}

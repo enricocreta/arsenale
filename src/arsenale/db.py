@@ -45,7 +45,13 @@ def make_sessionmaker(url: str | None = None) -> sessionmaker[Session]:
     if not url:
         DEFAULT_DB.parent.mkdir(parents=True, exist_ok=True)
         url = f"sqlite:///{DEFAULT_DB}"
-    engine = create_engine(url, future=True)
+    kw = {}
+    if url in ("sqlite://", "sqlite:///:memory:"):
+        from sqlalchemy.pool import StaticPool
+        kw = {"poolclass": StaticPool, "connect_args": {"check_same_thread": False}}
+    elif url.startswith("sqlite"):
+        kw = {"connect_args": {"check_same_thread": False}}
+    engine = create_engine(url, future=True, **kw)
     Base.metadata.create_all(engine)
     return sessionmaker(engine, expire_on_commit=False)
 

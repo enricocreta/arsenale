@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Content Check{% endblock %} · Arsenale</title>
+<link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="Arsenale home">
+    <img src="/static/mark.svg" alt="" width="26" height="32">
+    <span class="word">ARSENALE</span>
+  </a>
+  <span class="module">Content Check</span>
+  {% if sample_registry %}<span class="tag tag-sample" title="Substitutes and supplier origins come from a fictional sample registry">Sample supplier registry</span>{% endif %}
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<footer class="foot">
+  <p>Arsenale computes shares from the bill of materials, declared origins and its supplier registry. Whether a component originates in a country, and whether an agreement covers a third country, are legal calls: counsel signs them off before a report is relied on.</p>
+  <p class="muted">v{{ version }}</p>
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>
