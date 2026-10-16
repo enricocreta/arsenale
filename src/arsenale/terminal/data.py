@@ -344,7 +344,6 @@ class Terminal:
             union = wa + sum(idf.get(c, 0) for c in b - a)
             if union > 0 and inter / union >= 0.1:
                 out.append((g, inter / union))
-        # overlap first, in coarse steps; within a step, room before saturation, then track record
-        out.sort(key=lambda x: (-round(x[1] * 10) / 10, rank[x[0].capacity.status if x[0].capacity else "unknown"],
-                                -x[0].awards))
+        # firms with room first, then by overlap
+        out.sort(key=lambda x: (rank[x[0].capacity.status if x[0].capacity else "unknown"], -x[1], -x[0].awards))
         return out[:n]

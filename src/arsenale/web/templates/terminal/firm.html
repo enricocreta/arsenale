@@ -45,8 +45,13 @@
 <section>
   <h2>Demand from defence buyers</h2>
   {% if n_awards %}
+  {% if q_metric == 'count' %}
+  <p class="muted small">Awards by quarter, TED and ANAC. Shown as a count: most of these awards publish no value.</p>
+  <figure class="chart-box">{{ charts.bars(q, label='Awards by quarter', fmt=charts.count_fmt) }}</figure>
+  {% else %}
   <p class="muted small">Award value by quarter, TED and ANAC. Values are as published; multi-winner awards are split evenly in ANAC and left unvalued in TED.</p>
   <figure class="chart-box">{{ charts.bars(q, label='Award value by quarter') }}</figure>
+  {% endif %}
   <div class="table-wrap">
   <table class="table table-dense">
     <thead><tr><th>Date</th><th>Buyer</th><th>CPV</th><th class="num">Value</th><th>Source</th></tr></thead>

@@ -42,6 +42,10 @@ def eur_short(v: float | None) -> str:
     return f"€{v:.0f}"
 
 
+def count_fmt(v: float) -> str:
+    return f"{v:.0f}" if v == int(v) else f"{v:.1f}"
+
+
 def bars(points: list[tuple[str, float, str]], height: int = 180, label: str = "", fmt=eur_short) -> Markup:
     """Vertical bars, one series. points = (x label, value, tooltip)."""
     n = len(points)

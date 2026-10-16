@@ -121,10 +121,21 @@ def fetch_cig_master(sess, years: list[int], with_increments: bool, raw: Path) -
 
 # --------------------------------------------------------------------------- streaming filter
 
-def stream_filter(zips: list[Path], key: str, values: set[str], usecols: list[str] | None = None) -> pd.DataFrame:
+def stream_filter(zips: list[Path], key: str, values: set[str], usecols: list[str] | None = None,
+                  dedupe: bool = False, truncate: dict[str, int] | None = None) -> pd.DataFrame:
     """Read every CSV inside the zips in chunks and keep rows whose `key` is in `values`.
-    Files are processed in order, so later monthly increments come last (dedupe with keep='last')."""
+    Files are processed in order, so later monthly increments come last (dedupe with keep='last').
+
+    dedupe=True keeps only the last row per key as it goes, so master data repeated across yearly
+    files and monthly increments never piles up in memory; truncate caps long text columns."""
     out = []
+
+    def compact() -> None:
+        if dedupe and len(out) > 1:
+            merged = pd.concat(out, ignore_index=True).drop_duplicates(key.lower(), keep="last")
+            out.clear()
+            out.append(merged)
+
     for zp in zips:
         with zipfile.ZipFile(zp) as z:
             for member in (m for m in z.namelist() if m.lower().endswith(".csv")):
@@ -135,9 +146,16 @@ def stream_filter(zips: list[Path], key: str, values: set[str], usecols: list[st
                         chunk.columns = [c.lower() for c in chunk.columns]
                         hit = chunk[chunk[key.lower()].isin(values)]
                         if len(hit):
+                            hit = hit.copy()
+                            for col, n in (truncate or {}).items():
+                                if col in hit:
+                                    hit[col] = hit[col].str.slice(0, n)
                             out.append(hit)
+                            if len(out) >= 20:
+                                compact()
     if not out:
         return pd.DataFrame()
+    compact()
     return pd.concat(out, ignore_index=True)
 
 
@@ -190,7 +208,8 @@ def load(p: Paths, tax_codes: set[str]) -> dict[str, pd.DataFrame]:
         log.info("filtering CIG master data")
         c = stream_filter(p.cig, "cig", cigs, usecols=_cols(p.cig[0], [
             "cig", "oggetto_lotto", "oggetto_principale_contratto", "denominazione_amministrazione_appaltante",
-            "cf_amministrazione_appaltante", "cod_cpv", "descrizione_cpv", "durata_prevista", "importo_lotto"]))
+            "cf_amministrazione_appaltante", "cod_cpv", "durata_prevista", "importo_lotto"]),
+            dedupe=True, truncate={"oggetto_lotto": 160, "denominazione_amministrazione_appaltante": 100})
     return {"winners": w, "n_members": n_members, "awards": a, "starts": s, "ends": e, "progress": g, "cig": c}
 
 

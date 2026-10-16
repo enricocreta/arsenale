@@ -36,7 +36,8 @@ def demand_stats(t: Terminal, f: Firm, since: str = "2024-01-01") -> dict:
     return {"n": len(aw), "value": sum(a.value_eur or 0 for a in aw), "unvalued": sum(1 for a in aw if not a.value_eur)}
 
 
-def quarterly(t: Terminal, f: Firm, as_of: date) -> list[tuple[str, float, str]]:
+def quarterly(t: Terminal, f: Firm, as_of: date) -> tuple[list[tuple[str, float, str]], str]:
+    """Award value by quarter, or award count when most awards publish no value."""
     by: dict[str, list] = defaultdict(list)
     for a in t.awards_of(f.id):
         by[quarter(a.date)].append(a)
@@ -51,11 +52,15 @@ def quarterly(t: Terminal, f: Firm, as_of: date) -> list[tuple[str, float, str]]
         tip = f"{k}: {len(aw)} award{'s' if len(aw) != 1 else ''}, {charts.eur_short(v)}"
         if nv:
             tip += f" ({nv} without a published value)"
-        pts.append((f"Q{q} {str(y)[2:]}" if q == 1 or len(pts) == 0 else f"Q{q}", v, tip))
+        pts.append((f"Q{q} {str(y)[2:]}" if q == 1 or len(pts) == 0 else f"Q{q}", v, tip, len(aw)))
         q += 1
         if q == 5:
             y, q = y + 1, 1
-    return pts
+    aw_all = [a for a in t.awards_of(f.id) if a.date >= "2024"]
+    by_count = sum(1 for a in aw_all if not a.value_eur) > len(aw_all) / 2
+    if by_count:
+        return [(lab, n, tip) for lab, _, tip, n in pts], "count"
+    return [(lab, v, tip) for lab, v, tip, _ in pts], "value"
 
 
 def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, registry: Registry, sm) -> None:
@@ -162,7 +167,7 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         aw = t.awards_of(f.id)
         return tpl.TemplateResponse(request, "terminal/firm.html", base_ctx() | {
             "f": f, "cap": cap, "params": DEFAULTS | params, "sc": sc, "s": s, "picker": picker(),
-            "awards": aw[:12], "n_awards": len(aw), "d": demand_stats(t, f), "q": quarterly(t, f, t.as_of),
+            "awards": aw[:12], "n_awards": len(aw), "d": demand_stats(t, f), "q": quarterly(t, f, t.as_of)[0], "q_metric": quarterly(t, f, t.as_of)[1],
             "contracts": t.contracts_of(f)[:10], "eligible": rules.eligible,
             "alts": [{"f": g, "score": sc_, "d": demand_stats(t, g)} for g, sc_ in t.alternatives(f, rules.eligible)]})
 
