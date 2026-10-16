@@ -102,9 +102,9 @@
     <thead><tr><th>Object</th><th>Buyer</th><th class="num">Still to deliver</th><th class="num">Due next 12 months</th><th>Ends</th></tr></thead>
     <tbody>
     {% for c in contracts %}
-      <tr><td class="small">{{ (c.oggetto_lotto or c.cig)[:110] }}</td><td class="small muted">{{ c.denominazione_amministrazione_appaltante or '' }}</td>
+      <tr><td class="small">{{ (c.oggetto_lotto or 'Tender ' ~ c.cig)[:110] }}{% if c.confidence != 'high' %} <span class="muted" title="Delivery dates estimated, not filed">· dates estimated</span>{% endif %}</td><td class="small muted">{{ c.denominazione_amministrazione_appaltante or '' }}</td>
         <td class="num">{{ (c.backlog_eur|float)|short }}</td><td class="num">{{ (c.committed_12m_eur|float)|short }}</td>
-        <td class="nowrap small">{{ (c.end_date or c.data_termine_contrattuale or '')[:10] }}</td></tr>
+        <td class="nowrap small">{{ (c.end or '')[:10] }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

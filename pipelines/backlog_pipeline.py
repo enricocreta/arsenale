@@ -241,14 +241,23 @@ def build(d: dict[str, pd.DataFrame], companies: pd.DataFrame, as_of: pd.Timesta
 
     a = d["awards"].drop_duplicates(["cig", "id_aggiudicazione"], keep="last")
     a = a[a["esito"].fillna("AGGIUDICATA").str.upper().str.startswith("AGGIUDICAT")]
-    x = w.merge(a[["id_aggiudicazione", "importo_aggiudicazione", "data_aggiudicazione_definitiva"]],
-                on="id_aggiudicazione", how="left")
+    # empty ids would match each other (a cross product) and an id filed twice would duplicate rows:
+    # join on non-empty, unique ids only; the CIG fallback below covers the rest
+    by_id = (a[["id_aggiudicazione", "importo_aggiudicazione", "data_aggiudicazione_definitiva"]]
+             .dropna(subset=["id_aggiudicazione"]).drop_duplicates("id_aggiudicazione", keep="last"))
+    x = w.merge(by_id, on="id_aggiudicazione", how="left")
     # some awards are filed under a different id: fall back to the CIG
     miss = x["importo_aggiudicazione"].isna()
     if miss.any():
         by_cig = a.drop_duplicates("cig", keep="last").set_index("cig")
         x.loc[miss, "importo_aggiudicazione"] = x.loc[miss, "cig"].map(by_cig["importo_aggiudicazione"])
         x.loc[miss, "data_aggiudicazione_definitiva"] = x.loc[miss, "cig"].map(by_cig["data_aggiudicazione_definitiva"])
+
+    # one row per firm per tender: ANAC sometimes files the same award under two ids (re-filings,
+    # corrections), which double-counted backlog. Keep the latest award record.
+    x["_d"] = pd.to_datetime(x["data_aggiudicazione_definitiva"], errors="coerce")
+    x = x.sort_values(["_d", "id_aggiudicazione"], na_position="first") \
+         .drop_duplicates(["codice_fiscale", "cig"], keep="last").drop(columns="_d")
 
     x = x.merge(d["starts"].drop_duplicates("cig", keep="last"), on="cig", how="left")
     x = x.merge(d["ends"].drop_duplicates("cig", keep="last"), on="cig", how="left")

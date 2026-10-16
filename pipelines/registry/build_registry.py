@@ -27,6 +27,8 @@ REG = ROOT / "data" / "registry"
 sys.path.insert(0, str(ROOT / "src"))
 from arsenale.registry import Registry, norm_name, norm_vat  # noqa: E402
 
+INDUSTRIAL_SHARE = 1 / 3   # same cut as ted_winners.py
+
 # Longest prefix wins. Component categories match data/categories.csv.
 CPV_CATEGORY = {
     "302": "computing", "30213": "computing", "30231": "displays",
@@ -147,6 +149,14 @@ def write_awards(ids: dict[str, str], alias: dict[str, str]) -> None:
     print(f"{len(rows)} awards -> {(REG / 'awards.csv').relative_to(ROOT)}")
 
 
+def read_terminal(name: str) -> list[dict]:
+    p = ROOT / "data" / "terminal" / name
+    if not p.exists():
+        return []
+    with open(p, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
 def main() -> int:
     firms: dict[str, dict] = {}       # canonical key -> firm
     alias: dict[str, str] = {}        # vat / name key -> canonical key
@@ -182,15 +192,25 @@ def main() -> int:
     for r in ted:
         if r.get("industrial") == "1":
             upsert(r["name"], r["country"], r["vat"], "TED", r)
+    # the firm's whole Italian public-contract book (backlog_pipeline.py), when available
+    book = {r["codice_fiscale"].zfill(11): r for r in read_terminal("backlog_IT.csv")}
+    ted_vats = {norm_vat(r["vat"]) for r in ted if r["vat"]}
+    dropped: list[str] = []
     for r in read("anac_defence.csv"):
         if not r["country"] or PLACEHOLDER.search(r["name"]):
             continue  # foreign firms in ANAC carry no country field; placeholder winners are data-entry stubs
-        # "supply" alone would let in electricity and food suppliers: require an industrial CPV
-        industrial = any(lookup(CPV_SEGMENT, c) not in (None, "it_services", "research")
-                         for c in (r.get("cpv5") or "").split(";") if c)
-        if industrial:
+        # "supply" alone would let in electricity, food and meal-voucher suppliers: require that a real
+        # share of the firm's defence awards is industrial
+        bl = book.get((r.get("tax_code") or "").zfill(11))
+        if bl and float(bl.get("contracts") or 0) >= 200 and float(bl.get("defense_backlog_pct") or 0) < 0.02 \
+                and int(r.get("awards") or 0) < 20 and (r.get("vat") or "") not in ted_vats:
+            dropped.append(r["name"])   # large public supplier whose defence work is a rounding error
+            continue
+        if int(r.get("industrial_awards") or 0) >= INDUSTRIAL_SHARE * int(r.get("awards") or 1):
             upsert(r["name"], r["country"], r["vat"] or None, "ANAC", r)
 
+    if dropped:
+        print(f"dropped {len(dropped)} large non-defence public suppliers, e.g. {', '.join(dropped[:4])}")
     enrich = {e["key"]: e for e in read("enrichment.csv")}
     out = []
     for key, f in firms.items():

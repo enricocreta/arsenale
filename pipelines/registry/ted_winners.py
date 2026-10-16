@@ -55,11 +55,20 @@ ISO3 = {"AUT": "AT", "BEL": "BE", "BGR": "BG", "HRV": "HR", "CYP": "CY", "CZE": 
 MILITARY_CPV = ("353", "354", "355", "356", "357")
 
 # CPV prefixes for goods and work that sit in a defence supply chain (as opposed to food, fuel, medical,
-# clothing, cleaning, consultancy). A firm with none of these is kept but marked industrial=0.
-INDUSTRIAL_CPV = ("353", "354", "355", "356", "357", "30", "31", "32", "341", "342", "343", "344", "345", "347",
+# clothing, cleaning, consultancy, meal vouchers). Division 30 only for computers (302): 301 is office
+# machinery and supplies, and 30199770 is luncheon vouchers.
+# A firm counts as industrial when at least INDUSTRIAL_SHARE of its awards carry one of these codes.
+INDUSTRIAL_CPV = ("353", "354", "355", "356", "357", "302", "31", "32", "341", "342", "343", "344", "345", "347",
                   "348", "38", "42", "43", "441", "443", "444", "445", "446", "448", "48", "5021", "5022",
                   "5024", "5031", "5032", "5033", "5034", "5041", "5042", "5053", "5084", "73", "24613", "2461",
                   "3496", "3497", "3471", "3473", "3474", "3521", "35125")
+
+INDUSTRIAL_SHARE = 1 / 3
+
+
+def is_industrial(cpvs) -> bool:
+    return any(str(c).startswith(INDUSTRIAL_CPV) for c in cpvs)
+
 
 # EU VAT prefixes that differ from ISO codes
 VAT_PREFIX = {"GR": "EL"}
@@ -187,6 +196,7 @@ def aggregate(paths: list[Path]) -> list[dict]:
                     "buyers": Counter(), "first": day, "last": day, "notices": [],
                 })
                 f["awards"] += 1
+                f["industrial_awards"] = f.get("industrial_awards", 0) + is_industrial(notice_cpvs)
                 f["defence_directive_awards"] += directive
                 if w["identifier"] and not w["vat"]:
                     f["national_ids"].add(w["identifier"].strip())
@@ -203,13 +213,13 @@ def aggregate(paths: list[Path]) -> list[dict]:
                     cpvs[key][c[:5]] += 1
     rows = []
     for key, f in firms.items():
-        industrial = sum(v for c, v in cpvs[key].items() if c.startswith(INDUSTRIAL_CPV))
         rows.append({
             "name": f["name"], "country": f["country"], "vat": f["vat"],
             "national_ids": ";".join(sorted(f["national_ids"]))[:120],
             "size": f["sizes"].most_common(1)[0][0] if f["sizes"] else "",
             "owner_nationality": f["owners"].most_common(1)[0][0] if f["owners"] else "",
-            "industrial": int(industrial > 0),
+            "industrial": int(f.get("industrial_awards", 0) >= INDUSTRIAL_SHARE * f["awards"]),
+            "industrial_awards": f.get("industrial_awards", 0),
             "awards": f["awards"], "defence_directive_awards": f["defence_directive_awards"],
             "buyer_countries": ";".join(c for c, _ in f["buyers"].most_common(5)),
             "cpv5": ";".join(c for c, _ in cpvs[key].most_common(8)),

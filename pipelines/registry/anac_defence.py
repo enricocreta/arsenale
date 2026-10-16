@@ -28,6 +28,7 @@ import pandas as pd
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from registry.ted_winners import is_industrial  # noqa: E402
 from backlog_pipeline import (  # noqa: E402
     BASE, DEFENSE_BUYER_KEYWORDS, DEFENSE_CPV_PREFIXES, EXCLUDED_ROLES, NOT_DEFENSE_BUYER, UA,
 )
@@ -159,6 +160,7 @@ def aggregate(cig_path: Path, win_path: Path) -> list[dict]:
                                   "foreign": str(r.tipo_soggetto or "").upper().startswith("ESTER")})
         f["awards"] += 1
         if lot is not None:
+            f["industrial_awards"] = f.get("industrial_awards", 0) + is_industrial([str(lot["cod_cpv"] or "")])
             f["supply_awards"] += str(lot["oggetto_principale_contratto"]).upper().startswith("FORNITUR")
             try:
                 f["value"] += float(str(lot["importo_lotto"]).replace(",", "."))
@@ -176,7 +178,8 @@ def aggregate(cig_path: Path, win_path: Path) -> list[dict]:
         vat = f"IT{cf}" if cf.isdigit() and len(cf) == 11 else ""
         rows.append({
             "name": f["name"], "country": "IT" if not f["foreign"] else "", "vat": vat, "tax_code": cf,
-            "awards": f["awards"], "supply_awards": f["supply_awards"], "awarded_value_eur": round(f["value"]),
+            "awards": f["awards"], "industrial_awards": f.get("industrial_awards", 0),
+            "supply_awards": f["supply_awards"], "awarded_value_eur": round(f["value"]),
             "cpv5": ";".join(c for c, _ in cpv[cf].most_common(8)),
             "top_buyers": ";".join(b for b, _ in f["buyers"].most_common(3)),
             "first_award": "" if f["first"] == "9999" else f["first"],
