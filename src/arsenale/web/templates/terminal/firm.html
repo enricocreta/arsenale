@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, status_tag, scenario_form, firm_cell, segs %}
+{% block title %}{{ f.name }}{% endblock %}
+{% block main %}
+{{ subnav('') }}
+<section class="audit-head">
+  <div>
+    <p class="crumb"><a href="/terminal">Find suppliers</a> / {{ f.country }}</p>
+    <h1>{{ f.name }}</h1>
+    <p class="muted">
+      {{ f.country }}
+      {% if f.vat %} · VAT {{ f.vat }}{% endif %}
+      {% if f.tax_code and not f.vat.endswith(f.tax_code) %} · tax code {{ f.tax_code }}{% endif %}
+      {% if f.lei %} · LEI <a href="https://search.gleif.org/#/record/{{ f.lei }}" rel="noopener">{{ f.lei }}</a>{% endif %}
+      {% if f.size %} · {{ f.size }} firm (as declared in TED){% endif %}
+    </p>
+    <p class="tags">
+      {% if f.defence_specialist %}<span class="tag tag-quiet">Defence specialist</span>{% endif %}
+      {% for s in f.segments %}<span class="tag tag-quiet tag-light">{{ segment_labels.get(s, s) }}</span>{% endfor %}
+    </p>
+  </div>
+</section>
+
+{% if not f.control_country and f.parent_exception == 'NON_PUBLIC' %}
+<div class="alert alert-warn" role="note"><strong>Parent not disclosed.</strong> The firm told GLEIF that naming its parent would be detrimental. SAFE looks at who controls a contractor: ask before counting it as European.</div>
+{% endif %}
+{% if f.control_country %}
+<div class="alert alert-warn" role="note">
+  <strong>Controlled from {{ f.control_country }}.</strong>
+  {% if f.parent_name %}Ultimate parent: {{ f.parent_name }} ({{ f.parent_country }}), per GLEIF.{% else %}Owner nationality {{ f.owner_nationality }}, as declared in a TED award.{% endif %}
+  {% if f.control_country not in eligible %}SAFE restricts contractors controlled from non-eligible countries: check before counting this firm as European.{% endif %}
+</div>
+{% endif %}
+
+<dl class="figures figures-terminal">
+  <div><dt>Awards since 2024</dt><dd>{{ d.n }}</dd><dd class="sub">{{ d.value|short if d.value else 'no published value' }}{% if d.unvalued and d.value %} + {{ d.unvalued }} without value{% endif %}</dd></div>
+  <div><dt>Public backlog <span class="muted">(Italy)</span></dt><dd>{{ f.backlog.backlog_eur|short if f.backlog and f.backlog.backlog_eur else '–' }}</dd>
+    <dd class="sub">{% if f.backlog and f.backlog.backlog_eur %}{{ (f.backlog.high_conf_pct * 100)|round|int }}% with reliable dates{% elif f.country == 'IT' %}none open{% else %}ANAC covers Italy only{% endif %}</dd></div>
+  <div><dt>Committed, next 12 months</dt><dd>{{ cap.committed_12m_eur|short if cap.committed_12m_eur else '–' }}</dd>
+    <dd class="sub">{% if cap.demand_source == 'reported_backlog' %}from reported backlog{% elif cap.demand_source == 'public_contracts_floor' %}public contracts only: a floor{% else %}no backlog data{% endif %}</dd></div>
+  <div><dt>Capacity</dt><dd>{% if cap.saturation is not none %}{{ (cap.saturation * 100)|round|int }}%{% else %}–{% endif %}</dd>
+    <dd class="sub">{% if cap.saturation is not none %}{{ status_tag(cap) }}{% if cap.saturation_12m is not none %} {{ (cap.saturation_12m * 100)|round|int }}% in 12 months{% endif %}{% else %}needs revenue (AIDA){% endif %}</dd></div>
+</dl>
+
+<section>
+  <h2>Demand from defence buyers</h2>
+  {% if n_awards %}
+  <p class="muted small">Award value by quarter, TED and ANAC. Values are as published; multi-winner awards are split evenly in ANAC and left unvalued in TED.</p>
+  <figure class="chart-box">{{ charts.bars(q, label='Award value by quarter') }}</figure>
+  <div class="table-wrap">
+  <table class="table table-dense">
+    <thead><tr><th>Date</th><th>Buyer</th><th>CPV</th><th class="num">Value</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for a in awards %}
+      <tr><td class="nowrap">{{ a.date }}</td><td class="small">{{ a.buyer or '–' }}</td><td class="small muted">{{ a.cpv }}</td>
+        <td class="num">{{ a.value_eur|short if a.value_eur else '–' }}</td>
+        <td class="small">{% if a.source == 'TED' %}<a href="https://ted.europa.eu/en/notice/-/detail/{{ a.ref }}" rel="noopener">TED {{ a.ref }}</a>{% else %}ANAC CIG {{ a.ref }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if n_awards > awards|length %}<p class="muted small">Latest {{ awards|length }} of {{ n_awards }}.</p>{% endif %}
+  {% else %}<p class="muted">No awards on file.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Capacity</h2>
+  {% if cap.capacity_now_eur %}
+  <ol class="calc">
+    <li><span>Revenue {{ f.signals.revenue_year or '' }}</span><b>{{ cap.revenue_eur|short }}</b></li>
+    <li><span>Capacity now = revenue / {{ (params.utilization * 100)|round|int }}% utilisation</span><b>{{ cap.capacity_now_eur|short }}</b></li>
+    <li><span>Committed demand, next 12 months{% if cap.demand_source == 'reported_backlog' %}: reported backlog × {{ (cap.burn_rate * 100)|round|int }}% ({{ 'public delivery schedule' if cap.burn_source == 'public_schedule' else '1 / ' ~ params.reported_horizon ~ ' years' }}){% else %}: public contracts due (floor){% endif %}</span><b>{{ cap.committed_12m_eur|short }}</b></li>
+    <li class="calc-total"><span>Saturation now</span><b>{{ (cap.saturation * 100)|round|int }}% · spare {{ cap.spare_eur|short }}</b></li>
+    <li><span>+ Growth capex × asset turnover</span><b>{{ cap.capex_add_eur|short }}</b></li>
+    <li><span>+ Hiring ramp</span><b>{{ cap.hire_add_eur|short }}</b></li>
+    <li><span>+ Announced capacity within 12 months</span><b>{{ cap.plant_add_eur|short }}</b></li>
+    <li class="calc-total"><span>Capacity in 12 months</span><b>{{ cap.capacity_12m_eur|short }} · saturation {{ (cap.saturation_12m * 100)|round|int }}%</b></li>
+  </ol>
+  <p class="muted small">Confidence: {{ cap.confidence }}. {% if cap.is_floor %}Demand counts Italian public contracts only; orders from primes and exports are missing, so saturation is a floor.{% endif %}</p>
+  <form class="inline-form" method="get">
+    {% for b in sc.block %}<input type="hidden" name="block" value="{{ b }}">{% endfor %}
+    <label class="field-inline"><span>Utilisation</span><input type="number" name="utilization" value="{{ (params.utilization * 100)|round|int }}" min="30" max="100"> %</label>
+    <label class="field-inline"><span>Backlog horizon</span><input type="number" name="horizon" value="{{ params.reported_horizon }}" min="0.5" max="10" step="0.5"> years</label>
+    <button class="btn" type="submit">Recalculate</button>
+  </form>
+  {% else %}
+  <p>Capacity needs revenue from the filed accounts. {% if f.country == 'IT' %}It arrives with the AIDA export.{% else %}Non-Italian accounts are not loaded yet.{% endif %}
+  {% if cap.committed_12m_eur %}Meanwhile: {{ cap.committed_12m_eur|short }} of public contracts fall due in the next 12 months.{% endif %}</p>
+  {% endif %}
+</section>
+
+{% if contracts %}
+<section>
+  <h2>Open public contracts</h2>
+  <div class="table-wrap">
+  <table class="table table-dense">
+    <thead><tr><th>Object</th><th>Buyer</th><th class="num">Still to deliver</th><th class="num">Due next 12 months</th><th>Ends</th></tr></thead>
+    <tbody>
+    {% for c in contracts %}
+      <tr><td class="small">{{ (c.oggetto_lotto or c.cig)[:110] }}</td><td class="small muted">{{ c.denominazione_amministrazione_appaltante or '' }}</td>
+        <td class="num">{{ (c.backlog_eur|float)|short }}</td><td class="num">{{ (c.committed_12m_eur|float)|short }}</td>
+        <td class="nowrap small">{{ (c.end_date or c.data_termine_contrattuale or '')[:10] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<section id="stress">
+  <h2>If a supplier country stops shipping</h2>
+  {{ scenario_form('/terminal/firms/' ~ f.id ~ '#stress', sc, picker) }}
+  {% if s %}
+    <p class="stress-verdict">
+    {% if s.worst_output < 0.999 %}
+      <strong>Output falls to {{ (s.worst_output * 100)|round|int }}%</strong> in month {{ s.worst_month }}, limited for {{ s.months_impaired }} month{{ 's' if s.months_impaired != 1 }}. Binding input: {{ s.binding_input }}.
+      {% if s.unmet_due_to_shock_eur %}About {{ s.unmet_due_to_shock_eur|short }} of committed demand would not be delivered on time.{% endif %}
+    {% else %}
+      <strong>Output holds.</strong> Stock and alternative sources cover the gap.
+    {% endif %}
+    </p>
+    <figure class="chart-box">{{ charts.output_line(s.output, label='Output by month under the scenario') }}</figure>
+    <div class="table-wrap">
+    <table class="table table-dense">
+      <thead><tr><th>Critical input</th><th class="num">Blocked share</th><th>Largest origins</th><th class="num">Stock</th><th class="num">Worst month</th><th>Profile</th></tr></thead>
+      <tbody>
+      {% for i in s.inputs|sort(attribute='worst') %}{% set c = terminal_cats[i.category] %}
+        <tr><td>{{ i.label }}</td><td class="num">{{ (i.blocked_share * 100)|round|int }}%</td>
+          <td class="small muted">{% if i.own_mix %}firm's own mix{% else %}{{ (c.lookthrough if sc.lookthrough else c.direct)|top_origins }}{% endif %}</td>
+          <td class="num">{{ i.stock_months|round(1) }} mo</td><td class="num">{{ (i.worst * 100)|round|int }}%</td>
+          <td class="small">{{ 'inferred' if i.source == 'inferred' else i.source }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if f.exposure_source == 'inferred' %}<p class="muted small">Inputs are inferred from what {{ f.name }} sells ({{ f.segments|map('replace', '_', ' ')|join(', ') }}). Its real bill of materials may differ; origin shares are Italy's {{ (terminal_cats.values()|list)[0].year }} imports.</p>{% endif %}
+  {% else %}
+    <p class="muted">No input profile: nothing in what this firm sells maps to a tracked input.</p>
+  {% endif %}
+</section>
+
+{% if alts %}
+<section>
+  <h2>Who else sells the same</h2>
+  <p class="muted small">Firms in the EU, EEA or Ukraine, not controlled from outside it, with the most overlap in what they sell. Firms with room first.</p>
+  <div class="table-wrap">
+  <table class="table table-dense tt">
+    <thead><tr><th>Firm</th><th>Sells</th><th class="num">Overlap</th><th class="num">Awards since 2024</th><th>Capacity</th></tr></thead>
+    <tbody>
+    {% for a in alts %}{% set g = a.f %}
+      <tr><td>{{ firm_cell(g) }}</td><td class="small">{{ segs(g, 3) }}</td><td class="num">{{ (a.score * 100)|round|int }}%</td>
+        <td class="num">{{ a.d.n }}{% if a.d.value %}<span class="sub">{{ a.d.value|short }}</span>{% endif %}</td>
+        <td>{{ charts.meter(g.capacity.saturation, g.capacity.saturation_12m, g.capacity.status, g.capacity.is_floor) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<section>
+  <h2>Where this comes from</h2>
+  <ul class="plain small">
+    <li>Sources: {{ f.sources|join(', ') }}{% if f.evidence %} · {{ f.evidence }}{% endif %}.</li>
+    <li>Role: {% if f.role == 'manufacturer' %}verified manufacturer{% elif f.role == 'distributor' %}reseller{% else %}not verified. Awards show what the firm sold to defence buyers, not what it makes.{% endif %}</li>
+    {% if f.parent_name %}<li>Parent: {{ f.parent_name }} ({{ f.parent_country }}), GLEIF.</li>
+    {% elif f.parent_exception %}<li>Parent: not reported to GLEIF. Reason given: {{ {'NON_PUBLIC': 'disclosure would be detrimental (withheld)', 'NATURAL_PERSONS': 'owned by individuals', 'NON_CONSOLIDATING': 'parent does not consolidate it', 'NO_KNOWN_PERSON': 'no known owner'}.get(f.parent_exception, f.parent_exception) }}.</li>{% endif %}
+  </ul>
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

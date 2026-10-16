@@ -1,0 +1,15 @@
+category,label,cn_codes,replace_months,replace_ceiling,stock_months,notes
+integrated_circuits,Integrated circuits and microcontrollers,8542,12,0.7,3,ASSUMPTION replace/stock parameters
+printed_circuits,Printed circuit boards,8534,4,0.6,2,ASSUMPTION
+connectors,Connectors and switching parts,853690,3,0.95,2,ASSUMPTION
+radio_modules,Radio and data transmission equipment,851762,9,0.7,2,ASSUMPTION
+cameras,Cameras and imaging modules,852589,5,0.8,2,ASSUMPTION
+li_ion_cells,Lithium-ion cells and batteries,850760,6,0.6,2,ASSUMPTION
+electric_motors,Electric motors and generators,8501,4,0.9,2,ASSUMPTION
+permanent_magnets,Permanent magnets,850511,9,0.3,2,ASSUMPTION
+rare_earths,Rare-earth compounds,2846,12,0.3,3,ASSUMPTION
+carbon_fibre,Carbon fibre and articles,6815,6,0.8,3,ASSUMPTION
+titanium,Titanium and articles,8108,9,0.6,4,ASSUMPTION
+tungsten,Tungsten and articles,8101,9,0.4,4,ASSUMPTION
+nitrocellulose,Nitrocellulose,391220,12,0.5,3,ASSUMPTION
+propellants,Propellant powders,3601,12,0.5,3,ASSUMPTION

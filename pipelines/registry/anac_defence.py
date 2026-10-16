@@ -102,9 +102,10 @@ def filter_cig(sess: requests.Session, years: list[int]) -> Path:
     done_file = RAW / "cig_done.txt"
     done = set(done_file.read_text().split()) if done_file.exists() else set()
     RAW.mkdir(parents=True, exist_ok=True)
-    for y in years:
+    for y in years + ["increments"]:
         try:
-            res = resources(sess, f"cig-{y}")
+            # yearly files exist only for closed years; the current year comes as monthly increments
+            res = resources(sess, "cig" if y == "increments" else f"cig-{y}")
         except requests.HTTPError:
             log.warning("no CIG dataset for %s", y)
             continue
@@ -125,9 +126,9 @@ def filter_cig(sess: requests.Session, years: list[int]) -> Path:
     return out
 
 
-def filter_winners(sess: requests.Session, cigs: set[str]) -> Path:
+def filter_winners(sess: requests.Session, cigs: set[str], refresh: bool = False) -> Path:
     out = RAW / "defence_winners.csv"
-    if out.exists():
+    if out.exists() and not refresh:
         return out
     full = [x for x in resources(sess, "aggiudicatari") if x["name"] == "aggiudicatari_csv"]
     monthly = [x for x in resources(sess, "aggiudicatari") if x["name"][:8].isdigit()]
@@ -188,13 +189,14 @@ def aggregate(cig_path: Path, win_path: Path) -> list[dict]:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--years", type=int, nargs="+", default=[2024, 2025, 2026])
+    ap.add_argument("--years", type=int, nargs="+", default=[2024, 2025])
+    ap.add_argument("--refresh-winners", action="store_true", help="re-read the winners file (new lots added)")
     args = ap.parse_args()
     sess = session()
     cig_path = filter_cig(sess, args.years)
     cigs = set(pd.read_csv(cig_path, dtype=str, usecols=["cig"])["cig"])
     log.info("%d defence lots", len(cigs))
-    rows = aggregate(cig_path, filter_winners(sess, cigs))
+    rows = aggregate(cig_path, filter_winners(sess, cigs, refresh=args.refresh_winners))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", newline="", encoding="utf-8") as fh:
         wr = csv.DictWriter(fh, fieldnames=list(rows[0]))

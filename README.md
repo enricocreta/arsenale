@@ -80,6 +80,53 @@ If the supplier is a distributor and no manufacturer is named, the origin stays 
 pytest
 ```
 
+## Terminal (`/terminal`)
+
+Supplier capacity intelligence for supply-chain teams. It answers three questions: *who can build this, do they have room, and who stops delivering if a supplier country stops shipping?*
+
+- **Find suppliers:** 5,689 firms with defence awards since late 2023. Filter by component, segment, country, capacity status and ownership (hide firms controlled from outside the EU/EEA). Each row shows:
+  - awards since 2024;
+  - Italian public backlog;
+  - capacity saturation, now and in 12 months;
+  - output under a default shock (China stops shipping for 6 months).
+
+  The filtered list exports to CSV.
+- **Firm page:**
+  - quarterly award value and the latest awards, linked to TED;
+  - open public contracts;
+  - the capacity arithmetic, with editable assumptions;
+  - critical inputs and their origin shares;
+  - a month-by-month output curve under any blocking scenario;
+  - who else sold the same things: IDF-weighted overlap of CPV classes, EU/EEA only, firms with room first;
+  - ownership: GLEIF parent, or the reason a parent is not disclosed.
+- **Stress test:** block one or more countries for 1–12 months. You see how many firms lose output and what binds, plus every affected firm with its monthly output and the demand that slips. It can be filtered by segment, country, or your own supplier list.
+- **My suppliers:** upload your supplier list (name or VAT, optionally country and spend). Each line is matched to the registry, and you see saturated suppliers, foreign-controlled suppliers, and your spend exposed under a shock. Unmatched suppliers are listed so you can see the gaps. Lists stay in the local database.
+
+What the numbers are, and aren't:
+
+| Figure | Built from | Caveat |
+|---|---|---|
+| Capacity now | revenue ÷ utilisation (default 80%) | Needs filed accounts (AIDA, Italy). Without them the firm shows "needs revenue". |
+| Committed demand | reported backlog × burn rate, else public contracts due in 12 months | Public contracts alone are a **floor**: orders from primes and exports are missing. |
+| Capacity in 12 months | + growth capex × asset turnover + hiring ramp + announced plants | Parameters in `terminal/model.py`. |
+| Critical inputs | the firm's own profile, else **inferred** from what it sells (`SEGMENT_INPUTS`) | Inferred profiles are marked; magnets and rare earths are never inferred, because they would double-count motors. |
+| Origin shares | Italy's imports by CN code, Eurostat Comext 2025, direct and look-through | Replacement time, ceiling and stock cover per input are **assumptions** (`data/terminal/input_categories.csv`). |
+
+Data files live in `data/terminal/`. Rebuild the Italian backlog with:
+
+```bash
+python pipelines/backlog_pipeline.py --companies data/terminal/companies_IT.csv --mode full \
+  --cig-years 2023 2024 2025 --cig-increments --raw data/raw/anac_full --out out/backlog_IT
+```
+
+Then copy `out/backlog_IT/company_summary.csv` to `data/terminal/backlog_IT.csv`, and `contracts.csv` to `contracts_IT.csv`.
+
+To load revenue, export AIDA for `data/terminal/aida_tax_codes.txt` and run:
+
+```bash
+python pipelines/aida_import.py export.xlsx --signals data/terminal/signals.csv
+```
+
 ## Public supplier registry (`pipelines/registry/`)
 
 ```bash

@@ -214,3 +214,8 @@ def test_foreign_parent_is_flagged_and_excluded_from_substitutes():
     l = run_audit(parse_bom(data, "x.xlsx"), reg2, RULES).lines[0]
     assert "foreign_control" in l.flags and "US" in l.note
     assert [s.id for s in reg2.substitutes("optics", RULES.eligible)] == ["P1"]
+
+
+def test_country_hint_resolves_same_name():
+    m = public_registry().match("Lens Works GmbH", country="AT")
+    assert m.confident and m.supplier.id == "P3"

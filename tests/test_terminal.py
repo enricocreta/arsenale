@@ -1,0 +1,185 @@
+import csv
+from datetime import date
+
+import pytest
+
+from arsenale.terminal.data import Terminal
+from arsenale.terminal.model import Backlog, Exposure, InputCategory, Signals, capacity, simulate
+
+AS_OF = date(2026, 10, 15)
+
+
+# ---------------------------------------------------------------- capacity
+def test_capacity_matches_hand_calculation():
+    # the worked example the old terminal showed for Iveco's placeholder inputs
+    sig = Signals(revenue_eur=1e9, headcount=1500, capex_eur=40e6, open_production_roles=80,
+                  reported_backlog_eur=3e9, announced_capacity_eur=100e6, announced_capacity_date=date(2027, 3, 1))
+    bl = Backlog(backlog_eur=11e6, committed_12m_eur=11e6, high_conf_pct=0.2)
+    c = capacity(sig, bl, AS_OF)
+    assert c.committed_12m_eur == pytest.approx(1.2e9)          # 3bn x 1/2.5 (schedule unreliable)
+    assert c.capacity_now_eur == pytest.approx(1.25e9)
+    assert c.saturation == pytest.approx(0.96)
+    assert c.capex_add_eur == pytest.approx(15e6)               # (40 - 30) x 1.5
+    assert c.hire_add_eur == pytest.approx(80 / 1500 * 1.25e9 * 0.5)
+    assert c.plant_add_eur == 100e6
+    assert c.saturation_12m == pytest.approx(1.2e9 / (1.25e9 + 15e6 + c.hire_add_eur + 100e6))
+    assert c.confidence == "high" and c.status == "tight"        # 96% now, ~87% in 12 months
+
+
+def test_plant_outside_window_and_no_revenue():
+    sig = Signals(revenue_eur=1e8, announced_capacity_eur=50e6, announced_capacity_date=date(2028, 1, 1))
+    assert capacity(sig, None, AS_OF).plant_add_eur == 0
+    c = capacity(Signals(), Backlog(5e6, 2e6), AS_OF)
+    assert c.saturation is None and c.confidence == "no_revenue" and c.committed_12m_eur == 2e6
+
+
+def test_low_public_floor_says_nothing():
+    c = capacity(Signals(revenue_eur=100e6), Backlog(20e6, 10e6), AS_OF)
+    assert c.is_floor and c.saturation == pytest.approx(0.08) and c.status == "unknown"
+    c = capacity(Signals(revenue_eur=100e6), Backlog(200e6, 130e6), AS_OF)
+    assert c.status == "saturated"                               # even the floor exceeds capacity (125m)
+
+
+# ---------------------------------------------------------------- stress
+CAT = InputCategory("li_ion_cells", "Li-ion cells", replace_months=6, replace_ceiling=0.6, stock_months=2,
+                    direct={"CN": 0.67, "HU": 0.17}, lookthrough={"CN": 0.70, "HU": 0.14})
+
+
+def test_stress_path_by_hand():
+    r = simulate([Exposure("li_ion_cells")], {"li_ion_cells": CAT}, {"CN"}, duration=6)
+    # 70% blocked; alternatives ramp to 60% of it over 6 months; 2 months of stock.
+    # stock drawn: m1 0.70, m2 0.63, m3 0.56 (leaves 0.11), m4 needs 0.49 and gets 0.11
+    expected = [1.0, 1.0, 1.0, 0.51 + 0.11, 1 - 0.7 * 0.6, 1 - 0.7 * 0.5] + [1.0] * 6
+    assert r.output == pytest.approx(expected)
+    assert r.worst_month == 5 and r.worst_output == pytest.approx(0.58) and r.months_impaired == 3
+    assert r.binding_input == "Li-ion cells"
+
+
+def test_stress_unaffected_and_own_mix():
+    r = simulate([Exposure("li_ion_cells")], {"li_ion_cells": CAT}, {"US"}, duration=6)
+    assert r.worst_output == 1.0 and r.months_impaired == 0 and r.binding_input == ""
+    own = simulate([Exposure("li_ion_cells", origin_override={"KR": 1.0}, source="client")],
+                   {"li_ion_cells": CAT}, {"CN"}, duration=6)
+    assert own.worst_output == 1.0
+
+
+def test_undeliverable_demand_counts_only_the_shock():
+    c = capacity(Signals(revenue_eur=120e6), Backlog(300e6, 100e6), AS_OF)   # 100m committed vs 150m capacity
+    r = simulate([Exposure("li_ion_cells", stock_months=0)], {"li_ion_cells": CAT}, {"CN"}, duration=6, cap=c)
+    assert r.unmet_due_to_shock_eur > 0
+    calm = simulate([Exposure("li_ion_cells")], {"li_ion_cells": CAT}, {"US"}, duration=6, cap=c)
+    assert calm.unmet_due_to_shock_eur == 0
+
+
+# ---------------------------------------------------------------- data join
+def write(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+@pytest.fixture
+def mini(tmp_path):
+    base = {"vat": "", "role": "unverified", "categories": "", "size": "", "sources": "ANAC", "evidence": "",
+            "lei": "", "parent_name": "", "parent_country": "", "owner_nationality": "", "awards": "3",
+            "last_award": "2026-01-01"}
+    write(tmp_path / "registry" / "suppliers_PUBLIC.csv", [
+        base | {"id": "P1", "name": "Mecc Srl", "country": "IT", "tax_code": "01234567890",
+                "segments": "military_vehicles;machinery"},
+        base | {"id": "P2", "name": "Lenti GmbH", "country": "DE", "tax_code": "", "segments": "instruments_optics",
+                "parent_name": "Optics Inc", "parent_country": "US"},
+        base | {"id": "P3", "name": "Rivendita Forniture Srl", "country": "IT", "tax_code": "", "segments": "",
+                "role": "distributor"},
+    ])
+    write(tmp_path / "terminal" / "input_categories.csv", [
+        {"category": "li_ion_cells", "label": "Li-ion", "cn_codes": "850760", "replace_months": "6",
+         "replace_ceiling": "0.6", "stock_months": "2"},
+        {"category": "electric_motors", "label": "Motors", "cn_codes": "8501", "replace_months": "4",
+         "replace_ceiling": "0.9", "stock_months": "2"}])
+    write(tmp_path / "terminal" / "trade_exposure.csv", [
+        {"category": "li_ion_cells", "origin": "CN", "direct_value_eur": "1", "direct_share": "0.67",
+         "lookthrough_share": "0.7", "origin_label": "China", "year": "2025"}])
+    write(tmp_path / "terminal" / "backlog_IT.csv", [
+        {"codice_fiscale": "01234567890", "backlog_eur": "90000000", "committed_12m_eur": "60000000",
+         "backlog_high_conf_pct": "0.8", "defense_backlog_pct": "1", "active_contracts": "4"}])
+    write(tmp_path / "terminal" / "signals.csv", [
+        {"name": "Mecc Srl", "codice_fiscale": "1234567890", "revenue_eur": "50000000", "revenue_year": "2025",
+         "headcount": "200", "capex_eur": "", "open_production_roles": "", "reported_backlog_eur": "",
+         "announced_capacity_eur": "", "announced_capacity_date": ""}])
+    return Terminal(tmp_path, as_of=AS_OF)
+
+
+def test_join_and_inference(mini):
+    f = mini.by_id["P1"]
+    assert f.signals.revenue_eur == 50e6                         # tax code matched despite the lost leading zero
+    assert f.capacity.saturation == pytest.approx(60e6 / 62.5e6) and f.capacity.status == "tight"
+    assert {e.category for e in f.exposures} == {"li_ion_cells", "electric_motors"}
+    assert f.exposure_source == "inferred"
+    assert mini.by_id["P2"].control_country == "US"
+
+
+def test_search_filters(mini):
+    from arsenale.rules import load_rules
+    rules = load_rules()
+    assert [f.id for f in mini.search()] == ["P1", "P2"]         # distributor hidden; firm with data first
+    assert [f.id for f in mini.search(control="eligible", rules=rules)] == ["P1"]
+    assert [f.id for f in mini.search(status="tight")] == ["P1"]
+    assert [f.id for f in mini.search(q="lenti")] == ["P2"]
+
+
+def test_supplier_list_parse_and_match(mini):
+    import io
+    from openpyxl import Workbook
+    from arsenale.registry import Registry, Supplier
+    from arsenale.terminal.lists import match_list, parse_list
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Elenco fornitori"])
+    ws.append(["Fornitore", "Partita IVA", "Paese", "Spesa annua"])
+    ws.append(["MECC S.R.L.", "", "Italia", "1.200.000"])
+    ws.append(["Sconosciuta Spa", "", "IT", 5000])
+    buf = io.BytesIO()
+    wb.save(buf)
+    reg = Registry([Supplier(id=f.id, name=f.name, vat=None, country=f.country, role=f.role, categories=(),
+                             certifications=(), capacity="unknown", lead_time_weeks=None) for f in mini.firms], [])
+    rows = match_list(parse_list(buf.getvalue(), "x.xlsx"), reg)
+    assert rows[0]["firm_id"] == "P1" and rows[0]["spend"] == 1.2e6 and rows[0]["country"] == "IT"
+    assert rows[1]["firm_id"] == "" and rows[1]["row"] == 4
+
+
+# ---------------------------------------------------------------- web
+def test_terminal_pages(mini, tmp_path, monkeypatch):
+    import io
+    from fastapi.testclient import TestClient
+    from openpyxl import Workbook
+    from arsenale.registry import SAMPLE_SUPPLIERS, load_registry
+    from arsenale.web.app import create_app
+    monkeypatch.delenv("ARSENALE_PASSWORD", raising=False)
+    c = TestClient(create_app(db_url=f"sqlite:///{tmp_path / 'w.db'}", registry=load_registry(SAMPLE_SUPPLIERS),
+                              terminal=mini))
+    r = c.get("/terminal")
+    assert r.status_code == 200 and "Mecc Srl" in r.text and "Rivendita" not in r.text   # resellers hidden
+    assert "Controlled from US" in c.get("/terminal?q=lenti").text
+    f = c.get("/terminal/firms/P1?block=CN&duration=6")
+    assert f.status_code == 200 and "96%" in f.text and "Output falls to" in f.text      # 60m / 62.5m
+    assert c.get("/terminal/firms/P1?utilization=60").text.count("72%") >= 1             # 60m / (50m/0.6)
+    assert c.get("/terminal/firms/nope").status_code == 404
+    s = c.get("/terminal/stress?block=CN&duration=3")
+    assert s.status_code == 200 and "who stops delivering" in s.text
+    csv_ = c.get("/terminal/export.csv").text.splitlines()
+    assert csv_[0].startswith("id,name") and len(csv_) == 3
+    wb = Workbook()
+    wb.active.append(["Supplier", "Country", "Spend"])
+    wb.active.append(["Mecc Srl", "IT", 1000])
+    wb.active.append(["Nobody GmbH", "DE", 50])
+    buf = io.BytesIO()
+    wb.save(buf)
+    up = c.post("/terminal/lists", files={"file": ("s.xlsx", buf.getvalue())}, data={"name": "Base"},
+                follow_redirects=False)
+    assert up.status_code == 303
+    page = c.get(up.headers["location"]).text
+    assert "1 / 2" in page and "Nobody GmbH" in page
+    bad = c.post("/terminal/lists", files={"file": ("s.xlsx", b"nonsense")})
+    assert bad.status_code == 422

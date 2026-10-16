@@ -32,7 +32,7 @@ from arsenale.registry import norm_name  # noqa: E402
 from rapidfuzz import fuzz  # noqa: E402
 
 FIELDS = ["key", "vat_checked", "vat_valid", "vies_name", "lei", "lei_name", "lei_score", "parent_lei",
-          "parent_name", "parent_country", "checked"]
+          "parent_name", "parent_country", "parent_exception", "checked"]
 VAT_PREFIX = {"GR": "EL"}
 _last = [0.0]
 
@@ -84,19 +84,47 @@ def gleif(name: str, country: str) -> dict:
     if not best or score < 90:
         return {}
     out = {"lei": best["id"], "lei_name": best["attributes"]["entity"]["legalName"]["name"], "lei_score": round(score)}
-    p = get(f"https://api.gleif.org/api/v1/lei-records/{best['id']}/ultimate-parent")
-    if p and p.get("data"):
-        pe = p["data"]["attributes"]["entity"]
-        out |= {"parent_lei": p["data"]["id"], "parent_name": pe["legalName"]["name"],
-                "parent_country": pe["legalAddress"]["country"]}
-    return out
+    return out | parent(best["id"])
+
+
+def parent(lei: str) -> dict:
+    """Ultimate parent, else direct parent, else the reason given for not reporting one."""
+    for rel in ("ultimate-parent", "direct-parent"):
+        p = get(f"https://api.gleif.org/api/v1/lei-records/{lei}/{rel}")
+        if p and p.get("data"):
+            pe = p["data"]["attributes"]["entity"]
+            return {"parent_lei": p["data"]["id"], "parent_name": pe["legalName"]["name"],
+                    "parent_country": pe["legalAddress"]["country"]}
+    x = get(f"https://api.gleif.org/api/v1/lei-records/{lei}/ultimate-parent-reporting-exception")
+    reason = ((x or {}).get("data") or {}).get("attributes", {}).get("reason") or ""
+    return {"parent_exception": reason}   # NATURAL_PERSONS, NON_CONSOLIDATING, NON_PUBLIC, NO_KNOWN_PERSON
+
+
+def recheck() -> int:
+    with open(CACHE, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    n = 0
+    for r in rows:
+        if r.get("lei") and not r.get("parent_name") and not r.get("parent_exception"):
+            r |= parent(r["lei"])
+            n += 1
+    with open(CACHE, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    print(f"rechecked {n} parents -> {CACHE.relative_to(ROOT)}")
+    return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=300)
     ap.add_argument("--no-gleif", action="store_true")
+    ap.add_argument("--recheck-parents", action="store_true",
+                    help="re-query parents for firms that have an LEI but no parent on file")
     args = ap.parse_args()
+    if args.recheck_parents:
+        return recheck()
     with open(REG / "suppliers_PUBLIC.csv", newline="", encoding="utf-8") as fh:
         firms = list(csv.DictReader(fh))
     done = {}

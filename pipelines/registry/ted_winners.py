@@ -36,7 +36,8 @@ QUERIES = {
 }
 FIELDS = ["publication-number", "publication-date", "notice-type", "legal-basis", "classification-cpv",
           "organisation-country-buyer", "winner-name", "winner-country", "winner-identifier", "winner-size",
-          "winner-owner-nationality", "winner-city", "organisation-country-subcontractor"]
+          "winner-owner-nationality", "winner-city", "organisation-country-subcontractor",
+          "result-value-notice", "result-value-cur-notice", "organisation-name-buyer"]
 
 ISO3 = {"AUT": "AT", "BEL": "BE", "BGR": "BG", "HRV": "HR", "CYP": "CY", "CZE": "CZ", "DNK": "DK", "EST": "EE",
         "FIN": "FI", "FRA": "FR", "DEU": "DE", "GRC": "GR", "HUN": "HU", "IRL": "IE", "ITA": "IT", "LVA": "LV",

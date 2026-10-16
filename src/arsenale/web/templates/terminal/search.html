@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, firm_table, pager %}
+{% block title %}Find suppliers{% endblock %}
+{% block main %}
+{{ subnav('search') }}
+<section class="intro">
+  <h1>Who can build it, and do they have room?</h1>
+  <p class="lead">{{ "{:,}".format(cov.firms) }} European firms that won defence contracts since late 2023. Filter by what they sell, then check capacity and what happens to them if a supplier country stops shipping.</p>
+</section>
+
+<form class="filters" action="/terminal" method="get" role="search">
+  <label class="f-q"><span class="sr">Name, VAT or tax code</span><input type="search" name="q" value="{{ fl.q }}" placeholder="Name, VAT or tax code"></label>
+  <label><span class="sr">Component</span>
+    <select name="category"><option value="">Any component</option>
+    {% for k, v in cat_labels.items()|sort(attribute='1') %}<option value="{{ k }}" {% if fl.category == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Segment</span>
+    <select name="segment"><option value="">Any segment</option>
+    {% for k, v in segment_labels.items()|sort(attribute='1') %}<option value="{{ k }}" {% if fl.segment == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Country</span>
+    <select name="country"><option value="">All countries</option>
+    {% for c, n in countries %}<option value="{{ c }}" {% if fl.country == c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}</select></label>
+  <label><span class="sr">Capacity</span>
+    <select name="status"><option value="">Any capacity</option>
+    {% for k in ['room', 'tight', 'saturated', 'unknown'] %}<option value="{{ k }}" {% if fl.status == k %}selected{% endif %}>{{ status_labels[k] }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Control</span>
+    <select name="control"><option value="">Any owner</option>
+      <option value="eligible" {% if fl.control == 'eligible' %}selected{% endif %}>Not controlled from outside EU/EEA</option>
+      <option value="foreign" {% if fl.control == 'foreign' %}selected{% endif %}>Foreign parent or owner</option></select></label>
+  <label class="check"><input type="checkbox" name="specialist" value="1" {% if fl.specialist == '1' %}checked{% endif %}> Defence specialists</label>
+  <button class="btn btn-primary" type="submit">Search</button>
+  {% if qs %}<a class="link-btn" href="/terminal">Clear</a>{% endif %}
+</form>
+
+<div class="result-head">
+  <p><strong>{{ "{:,}".format(total) }}</strong> firms{% if counts.saturated or counts.tight or counts.room %} · {{ counts.saturated }} saturated · {{ counts.tight }} tight · {{ counts.room }} with room{% endif %}</p>
+  <a class="btn" href="/terminal/export.csv?{{ qs }}">Download CSV</a>
+</div>
+{% if cov.with_capacity == 0 %}
+<p class="note">Capacity needs revenue from filed accounts. It appears here once the AIDA export is loaded; until then the column shows what is known: public backlog and demand.</p>
+{% endif %}
+
+{% if rows %}
+{{ firm_table(rows, sc) }}
+{{ pager(page, pages, '/terminal', qs) }}
+{% else %}
+<p class="muted">No firm matches. Loosen a filter.</p>
+{% endif %}
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

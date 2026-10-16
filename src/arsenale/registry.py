@@ -119,7 +119,7 @@ class Registry:
         self._keys = list(self._names)
 
     # ---------------------------------------------------------------- lookup
-    def match(self, name: str | None, vat: str | None = None) -> Match:
+    def match(self, name: str | None, vat: str | None = None, country: str | None = None) -> Match:
         v = norm_vat(vat)
         if v and v in self._by_vat:
             return Match(self._by_vat[v], "vat", 100.0)
@@ -128,14 +128,20 @@ class Registry:
             return Match(None, "none", 0.0)
         if n in self._names:
             hits = self._names[n]
+            if country and len({s.country for s in hits}) > 1:
+                hits = [s for s in hits if s.country == country] or hits
             if len({s.country for s in hits}) == 1:
                 return Match(self._best(hits), "exact_name", 100.0)
             # same name in several countries: don't guess which one
             return Match(None, "ambiguous", 100.0, [(f"{s.name} ({s.country})", 100.0) for s in hits[:3]])
         found = process.extract(n, self._keys, scorer=fuzz.token_sort_ratio, limit=3)
         cands = [(self._names[k][0].name, round(score, 1)) for k, score, _ in found]
-        if found and found[0][1] >= 90 and len({s.country for s in self._names[found[0][0]]}) == 1:
-            return Match(self._best(self._names[found[0][0]]), "fuzzy", round(found[0][1], 1), cands)
+        if found and found[0][1] >= 90:
+            hits = self._names[found[0][0]]
+            if country and len({s.country for s in hits}) > 1:
+                hits = [s for s in hits if s.country == country] or hits
+            if len({s.country for s in hits}) == 1:
+                return Match(self._best(hits), "fuzzy", round(found[0][1], 1), cands)
         return Match(None, "none", round(found[0][1], 1) if found else 0.0, cands)
 
     @staticmethod

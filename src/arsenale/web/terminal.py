@@ -1,0 +1,279 @@
+"""Terminal screens: supplier search, firm page, stress test, the client's own supplier lists."""
+from __future__ import annotations
+
+import csv
+import io
+from collections import defaultdict
+from datetime import date
+from urllib.parse import urlencode
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+
+from ..content_check.bom import BomError
+from ..db import delete_list, get_list, recent_lists, save_list
+from ..registry import Registry, Supplier
+from ..rules import Rules
+from ..terminal.data import MILITARY, SEGMENT_LABELS, Firm, Terminal
+from ..terminal.lists import match_list, parse_list
+from ..terminal.model import DEFAULTS, capacity
+from . import charts
+
+PAGE = 50
+DEFAULT_BLOCK = frozenset({"CN"})
+DEFAULT_DURATION = 6
+STATUS_LABELS = {"saturated": "Saturated", "tight": "Tight", "room": "Has room", "unknown": "Unknown"}
+MAX_LIST = 5 * 1024 * 1024
+
+
+def quarter(d: str) -> str:
+    return f"{d[:4]} Q{(int(d[5:7]) - 1) // 3 + 1}" if len(d) >= 7 and d[:4].isdigit() else ""
+
+
+def demand_stats(t: Terminal, f: Firm, since: str = "2024-01-01") -> dict:
+    aw = [a for a in t.awards_of(f.id) if a.date >= since]
+    return {"n": len(aw), "value": sum(a.value_eur or 0 for a in aw), "unvalued": sum(1 for a in aw if not a.value_eur)}
+
+
+def quarterly(t: Terminal, f: Firm, as_of: date) -> list[tuple[str, float, str]]:
+    by: dict[str, list] = defaultdict(list)
+    for a in t.awards_of(f.id):
+        by[quarter(a.date)].append(a)
+    pts = []
+    y, q = 2024, 1
+    end = (as_of.year, (as_of.month - 1) // 3 + 1)
+    while (y, q) <= end:
+        k = f"{y} Q{q}"
+        aw = by.get(k, [])
+        v = sum(a.value_eur or 0 for a in aw)
+        nv = sum(1 for a in aw if not a.value_eur)
+        tip = f"{k}: {len(aw)} award{'s' if len(aw) != 1 else ''}, {charts.eur_short(v)}"
+        if nv:
+            tip += f" ({nv} without a published value)"
+        pts.append((f"Q{q} {str(y)[2:]}" if q == 1 or len(pts) == 0 else f"Q{q}", v, tip))
+        q += 1
+        if q == 5:
+            y, q = y + 1, 1
+    return pts
+
+
+def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, registry: Registry, sm) -> None:
+    env = tpl.env
+    env.globals.update(segment_labels=SEGMENT_LABELS, status_labels=STATUS_LABELS, charts=charts,
+                       military=MILITARY, terminal_cats=t.cats)
+    env.filters["short"] = charts.eur_short
+    env.filters["top_origins"] = lambda mix, n=3: ", ".join(
+        f"{k} {v * 100:.0f}%" for k, v in sorted(mix.items(), key=lambda x: -x[1])[:n])
+    cat_labels = {k: v.label for k, v in registry.categories.items() if k != "other"}
+    # supplier lists are matched against the terminal's own firms, so every match has a firm page
+    firm_index = Registry([Supplier(id=f.id, name=f.name, vat=f.vat or None, country=f.country, role=f.role,
+                                    categories=f.categories, certifications=(), capacity="unknown",
+                                    lead_time_weeks=None) for f in t.firms], list(registry.categories.values()),
+                          source="terminal")
+
+    def scenario(block: list[str] | None, duration: int | None, lookthrough: str | None) -> dict:
+        b = frozenset(x.upper() for x in (block or []) if x) or DEFAULT_BLOCK
+        d = max(1, min(12, duration or DEFAULT_DURATION))
+        lt = lookthrough != "0"
+        names = {k: lab for k, lab, _ in t.origins(40)}
+        return {"block": b, "duration": d, "lookthrough": lt,
+                "label": f"{', '.join(names.get(x, x) for x in sorted(b))} stops shipping for {d} month{'s' if d > 1 else ''}"}
+
+    def picker() -> list[tuple[str, str]]:
+        eu = rules.eligible
+        return [(k, lab) for k, lab, _ in t.origins(40) if k not in eu][:14]
+
+    def rows_for(firms: list[Firm], sc: dict) -> list[dict]:
+        st = dict((f.id, s) for f, s in t.stress(sc["block"], sc["duration"], sc["lookthrough"], firms=firms))
+        return [{"f": f, "d": demand_stats(t, f), "s": st.get(f.id)} for f in firms]
+
+    def filters(request: Request) -> dict:
+        q = request.query_params
+        return {k: q.get(k, "") for k in ("q", "category", "segment", "country", "status", "control", "specialist")}
+
+    def run_search(fl: dict) -> list[Firm]:
+        return t.search(q=fl["q"], category=fl["category"], segment=fl["segment"], country=fl["country"],
+                        status=fl["status"], control=fl["control"], specialist=fl["specialist"] == "1", rules=rules)
+
+    base_ctx = lambda: {"section": "terminal", "cov": t.coverage(), "cat_labels": cat_labels,  # noqa: E731
+                        "countries": t.countries(), "as_of": t.as_of}
+
+    # ---------------------------------------------------------------- search
+    @app.get("/terminal", response_class=HTMLResponse)
+    def search(request: Request, page: int = 1):
+        fl = filters(request)
+        found = run_search(fl)
+        page = max(1, page)
+        sc = scenario(None, None, None)
+        rows = rows_for(found[(page - 1) * PAGE: page * PAGE], sc)
+        counts = defaultdict(int)
+        for f in found:
+            counts[f.capacity.status if f.capacity else "unknown"] += 1
+        qs = urlencode({k: v for k, v in fl.items() if v})
+        return tpl.TemplateResponse(request, "terminal/search.html", base_ctx() | {
+            "fl": fl, "rows": rows, "total": len(found), "page": page, "pages": (len(found) - 1) // PAGE + 1,
+            "qs": qs, "counts": counts, "sc": sc})
+
+    @app.get("/terminal/export.csv")
+    def export(request: Request):
+        found = run_search(filters(request))
+        return csv_response(found, "arsenale_suppliers.csv")
+
+    def csv_response(found: list[Firm], name: str, extra: dict | None = None) -> Response:
+        sc = scenario(None, None, None)
+        st = dict((f.id, s) for f, s in t.stress(sc["block"], sc["duration"], True, firms=found))
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "name", "country", "vat", "tax_code", "segments", "categories", "awards_since_2024",
+                    "awarded_value_eur", "public_backlog_eur", "revenue_eur", "committed_12m_eur", "saturation_now",
+                    "saturation_12m", "capacity_status", "control_country", "parent", "china_6m_worst_output",
+                    "binding_input", "exposure_source", "sources"] + list((extra or {}).get("cols", [])))
+        for f in found:
+            d, s, c = demand_stats(t, f), st.get(f.id), f.capacity
+            w.writerow([f.id, f.name, f.country, f.vat, f.tax_code, ";".join(f.segments), ";".join(f.categories),
+                        d["n"], round(d["value"]), round(f.backlog.backlog_eur) if f.backlog else "",
+                        f.signals.revenue_eur or "", round(c.committed_12m_eur) if c else "",
+                        round(c.saturation, 3) if c and c.saturation is not None else "",
+                        round(c.saturation_12m, 3) if c and c.saturation_12m is not None else "",
+                        c.status if c else "unknown", f.control_country or "", f.parent_name,
+                        round(s.worst_output, 3) if s else "", s.binding_input if s else "", f.exposure_source,
+                        ";".join(f.sources)] + list((extra or {}).get("vals", {}).get(f.id, [])))
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    # ---------------------------------------------------------------- firm
+    @app.get("/terminal/firms/{firm_id}", response_class=HTMLResponse)
+    def firm(request: Request, firm_id: str, block: list[str] = Query(default=[]), duration: int | None = None,
+             lookthrough: str | None = None, utilization: float | None = None, horizon: float | None = None):
+        f = t.by_id.get(firm_id)
+        if not f:
+            raise HTTPException(404, "No firm with that id.")
+        params = {}
+        if utilization:
+            params["utilization"] = max(0.3, min(1.0, utilization / 100))
+        if horizon:
+            params["reported_horizon"] = max(0.5, min(10.0, horizon))
+        cap = capacity(f.signals, f.backlog, t.as_of, params) if params else f.capacity
+        sc = scenario(block, duration, lookthrough)
+        from ..terminal.model import simulate
+        s = simulate(f.exposures, t.cats, set(sc["block"]), sc["duration"], cap, sc["lookthrough"]) \
+            if f.exposures else None
+        aw = t.awards_of(f.id)
+        return tpl.TemplateResponse(request, "terminal/firm.html", base_ctx() | {
+            "f": f, "cap": cap, "params": DEFAULTS | params, "sc": sc, "s": s, "picker": picker(),
+            "awards": aw[:12], "n_awards": len(aw), "d": demand_stats(t, f), "q": quarterly(t, f, t.as_of),
+            "contracts": t.contracts_of(f)[:10], "eligible": rules.eligible,
+            "alts": [{"f": g, "score": sc_, "d": demand_stats(t, g)} for g, sc_ in t.alternatives(f, rules.eligible)]})
+
+    # ---------------------------------------------------------------- stress
+    @app.get("/terminal/stress", response_class=HTMLResponse)
+    def stress(request: Request, block: list[str] = Query(default=[]), duration: int | None = None,
+               lookthrough: str | None = None, segment: str = "", country: str = "", specialist: str = "",
+               list_id: str = Query(default="", alias="list"), page: int = 1):
+        sc = scenario(block, duration, lookthrough)
+        pool = None
+        lst = None
+        if list_id:
+            lst = get_list(sm, list_id)
+            if lst:
+                ids = {r["firm_id"] for r in lst.rows if r.get("firm_id")}
+                pool = [f for f in t.firms if f.id in ids]
+        if pool is None:
+            pool = [f for f in t.firms if f.role != "distributor"]
+        if segment:
+            pool = [f for f in pool if segment in f.segments]
+        if country:
+            pool = [f for f in pool if f.country == country]
+        if specialist == "1":
+            pool = [f for f in pool if f.defence_specialist]
+        res = t.stress(sc["block"], sc["duration"], sc["lookthrough"], firms=pool)
+        hit = [(f, s) for f, s in res if s.worst_output < 0.999]
+        hit.sort(key=lambda x: (x[1].worst_output, -x[1].months_impaired, -(x[1].unmet_due_to_shock_eur or 0)))
+        bands = [("Below 50%", sum(1 for _, s in hit if s.worst_output < 0.5)),
+                 ("50–80%", sum(1 for _, s in hit if 0.5 <= s.worst_output < 0.8)),
+                 ("80–99%", sum(1 for _, s in hit if s.worst_output >= 0.8)),
+                 ("Unaffected", len(res) - len(hit))]
+        binding = defaultdict(int)
+        for _, s in hit:
+            binding[s.binding_input] += 1
+        inputs = []
+        for c in t.cats.values():
+            mix = c.lookthrough if sc["lookthrough"] else c.direct
+            lost = sum(v for k, v in mix.items() if k in sc["block"])
+            inputs.append({"c": c, "lost": lost, "top": sorted(mix.items(), key=lambda x: -x[1])[:4]})
+        inputs.sort(key=lambda x: -x["lost"])
+        page = max(1, page)
+        undeliverable = sum(s.unmet_due_to_shock_eur or 0 for _, s in hit)
+        qs = urlencode([("block", b) for b in sorted(sc["block"])] + [
+            ("duration", sc["duration"]), ("lookthrough", "1" if sc["lookthrough"] else "0"),
+            ("segment", segment), ("country", country), ("specialist", specialist), ("list", list_id)])
+        return tpl.TemplateResponse(request, "terminal/stress.html", base_ctx() | {
+            "sc": sc, "picker": picker(), "res_n": len(res), "pool_n": len(pool), "hit": hit[(page - 1) * PAGE: page * PAGE],
+            "hit_n": len(hit), "bands": bands, "binding": sorted(binding.items(), key=lambda x: -x[1]),
+            "inputs": inputs, "segment": segment, "country": country, "specialist": specialist, "lst": lst,
+            "page": page, "pages": max(1, (len(hit) - 1) // PAGE + 1), "qs": qs, "undeliverable": undeliverable,
+            "with_cap": sum(1 for _, s in hit if s.unmet_due_to_shock_eur is not None)})
+
+    # ---------------------------------------------------------------- supplier lists
+    def lists_page(request: Request, error: str = "", status: int = 200):
+        return tpl.TemplateResponse(request, "terminal/lists.html", base_ctx() | {
+            "lists": recent_lists(sm), "error": error}, status_code=status)
+
+    @app.get("/terminal/lists", response_class=HTMLResponse)
+    def lists(request: Request):
+        return lists_page(request)
+
+    @app.post("/terminal/lists")
+    async def upload_list(request: Request, file: UploadFile = File(...), name: str = Form("")):
+        data = await file.read(MAX_LIST + 1)
+        if len(data) > MAX_LIST:
+            return lists_page(request, "The file is larger than 5 MB.", 413)
+        try:
+            lines = match_list(parse_list(data, file.filename or "list.xlsx"), firm_index)
+        except BomError as e:
+            return lists_page(request, str(e), 422)
+        x = save_list(sm, name=name.strip() or (file.filename or "Supplier list"), filename=file.filename or "",
+                      rows=lines)
+        return RedirectResponse(f"/terminal/lists/{x.id}", status_code=303)
+
+    def list_ctx(list_id: str):
+        x = get_list(sm, list_id)
+        if not x:
+            raise HTTPException(404, "No list with that id.")
+        rows = x.rows
+        spend: dict[str, float] = defaultdict(float)
+        for r in rows:
+            if r.get("firm_id"):
+                spend[r["firm_id"]] += r.get("spend") or 0
+        firms = [t.by_id[i] for i in dict.fromkeys(r["firm_id"] for r in rows if r.get("firm_id")) if i in t.by_id]
+        return x, rows, firms, spend
+
+    @app.get("/terminal/lists/{list_id}", response_class=HTMLResponse)
+    def show_list(request: Request, list_id: str):
+        x, rows, firms, spend = list_ctx(list_id)
+        sc = scenario(None, None, None)
+        data = rows_for(firms, sc)
+        for d in data:
+            d["spend"] = spend.get(d["f"].id) or None
+        data.sort(key=lambda d: (-(d["spend"] or 0), d["s"].worst_output if d["s"] else 1))
+        total_spend = sum(r.get("spend") or 0 for r in rows)
+        matched_spend = sum(spend.values())
+        unmatched = [r for r in rows if not r.get("firm_id")]
+        hit = [d for d in data if d["s"] and d["s"].worst_output < 0.999]
+        return tpl.TemplateResponse(request, "terminal/list.html", base_ctx() | {
+            "x": x, "rows": data, "n_lines": len(rows), "unmatched": unmatched, "sc": sc,
+            "total_spend": total_spend, "matched_spend": matched_spend, "hit": hit,
+            "hit_spend": sum(d["spend"] or 0 for d in hit),
+            "foreign": [d for d in data if d["f"].control_country and d["f"].control_country not in rules.eligible]})
+
+    @app.get("/terminal/lists/{list_id}/export.csv")
+    def export_list(list_id: str):
+        x, rows, firms, spend = list_ctx(list_id)
+        return csv_response(firms, "arsenale_supplier_list.csv",
+                            {"cols": ["spend_eur"], "vals": {f.id: [round(spend.get(f.id) or 0)] for f in firms}})
+
+    @app.post("/terminal/lists/{list_id}/delete")
+    def remove_list(list_id: str):
+        delete_list(sm, list_id)
+        return RedirectResponse("/terminal/lists", status_code=303)

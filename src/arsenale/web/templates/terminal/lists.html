@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav %}
+{% block title %}My suppliers{% endblock %}
+{% block main %}
+{{ subnav('lists') }}
+<section class="intro">
+  <h1>Check your own supplier base</h1>
+  <p class="lead">Upload your supplier list. Each supplier is matched to the registry by VAT number or name; you see their capacity, their owners, and who stops delivering under a shock. The list stays in this workspace and is never added to the shared data.</p>
+</section>
+
+{% if error %}<div class="alert alert-fail" role="alert">{{ error }}</div>{% endif %}
+
+<div class="grid-2">
+  <form class="card" action="/terminal/lists" method="post" enctype="multipart/form-data">
+    <h2>New list</h2>
+    <label class="field"><span>Name</span><input type="text" name="name" placeholder="Tier-1 electronics, 2026" maxlength="200"></label>
+    <label class="field"><span>Supplier list</span><input type="file" name="file" accept=".xlsx,.xlsm,.csv" required>
+      <small>Excel or CSV. Needs a supplier name or VAT column; country and annual spend make it sharper.</small></label>
+    <button class="btn btn-primary" type="submit">Match suppliers</button>
+  </form>
+  <div class="card card-quiet">
+    <h2>What you get</h2>
+    <ul class="plain">
+      <li>Which suppliers are saturated, and how much of your spend sits with them</li>
+      <li>Which are controlled from outside the EU</li>
+      <li>Who stops delivering if a supplier country stops shipping, weighted by your spend</li>
+      <li>The suppliers we could not match, so you know what is not covered</li>
+    </ul>
+  </div>
+</div>
+
+<section>
+  <h2>Lists</h2>
+  {% if lists %}
+  <table class="table">
+    <thead><tr><th>Name</th><th>File</th><th class="num">Suppliers</th><th class="num">Matched</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for x in lists %}{% set rows = x.rows %}
+      <tr><td><a href="/terminal/lists/{{ x.id }}">{{ x.name }}</a></td><td class="muted">{{ x.filename }}</td>
+        <td class="num">{{ rows|length }}</td><td class="num">{{ rows|selectattr('firm_id')|list|length }}</td>
+        <td class="muted">{{ x.created_at.strftime('%d %b %Y') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No lists yet.</p>{% endif %}
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

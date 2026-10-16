@@ -20,6 +20,8 @@ from ..content_check.samples import sample_bom, template_bom
 from ..db import delete_audit, get_audit, make_sessionmaker, recent_audits, save_audit
 from ..registry import SAMPLE_SUPPLIERS, Registry, load_registry
 from ..rules import Rules, load_rules
+from ..terminal.data import Terminal
+from .terminal import register as register_terminal
 
 HERE = Path(__file__).parent
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -41,7 +43,8 @@ def _auth_dependency():
     return check
 
 
-def create_app(db_url: str | None = None, registry: Registry | None = None, rules: Rules | None = None) -> FastAPI:
+def create_app(db_url: str | None = None, registry: Registry | None = None, rules: Rules | None = None,
+               terminal: Terminal | None = None) -> FastAPI:
     sm = make_sessionmaker(db_url)
     registry = registry or load_registry()
     # the sample BOM names fictional firms, so it always runs against the fictional registry
@@ -55,6 +58,7 @@ def create_app(db_url: str | None = None, registry: Registry | None = None, rule
                            registry_size=len(registry.suppliers), registry_name=registry.source)
     tpl.env.filters["eur"] = lambda v: f"€{v:,.0f}" if v is not None else "–"
     tpl.env.filters["pct"] = lambda v: f"{v * 100:.1f}%" if v is not None else "–"
+    register_terminal(app, tpl, terminal or Terminal(), rules, registry, sm)
 
     def run(data: bytes, filename: str, product: str, agreements: list[str], margin_pts: float, reg=None):
         reg = reg or registry

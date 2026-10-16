@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html
 import re
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -69,11 +71,88 @@ def read(name: str) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def write_awards(ids: dict[str, str], alias: dict[str, str]) -> None:
+    """One row per (firm, award) from the raw TED and ANAC files, for the terminal's demand timeline."""
+    import json
+    sys.path.insert(0, str(Path(__file__).parent))
+    from ted_winners import ISO3, MILITARY_CPV, first_lang, winners_of  # noqa: PLC0415
+
+    def firm(vat: str | None, name: str, country: str) -> str | None:
+        v = norm_vat(vat) if vat else None
+        key = (alias.get(v) if v else None) or alias.get(f"{norm_name(html.unescape(name))}|{country}")
+        return ids.get(key) if key else None
+
+    rows, raw = [], ROOT / "data" / "raw"
+    seen: set[str] = set()
+    for path in sorted((raw / "ted").glob("*.jsonl")):
+        for line in open(path, encoding="utf-8"):
+            n = json.loads(line)
+            pub = n["publication-number"]
+            cpvs = sorted(set(n.get("classification-cpv") or []))
+            directive = "32009L0081" in (n.get("legal-basis") or [])
+            if pub in seen or not (directive or any(c.startswith(MILITARY_CPV) for c in cpvs)):
+                continue
+            seen.add(pub)
+            ws = winners_of(n)
+            val = n.get("result-value-notice")
+            cur = (n.get("result-value-cur-notice") or [""])[0] if isinstance(n.get("result-value-cur-notice"), list) \
+                else n.get("result-value-cur-notice")
+            val = val[0] if isinstance(val, list) and val else val
+            buyer = (first_lang(n.get("organisation-name-buyer")) or [""])[0]
+            done = set()
+            for w in ws:
+                fid = firm(w["vat"], w["name"], w["country"])
+                if not fid or fid in done:
+                    continue
+                done.add(fid)
+                rows.append({"firm_id": fid, "source": "TED", "date": (n.get("publication-date") or "")[:10],
+                             "ref": pub, "value_eur": val if (len(ws) == 1 and cur == "EUR" and val) else "",
+                             "cpv": cpvs[0] if cpvs else "", "buyer": buyer[:80],
+                             "buyer_country": ISO3.get((n.get("organisation-country-buyer") or [""])[0], "")})
+    anac = raw / "anac"
+    if (anac / "defence_cig.csv").exists() and (anac / "defence_winners.csv").exists():
+        with open(anac / "defence_cig.csv", newline="", encoding="utf-8") as fh:
+            lots = {r["cig"]: r for r in csv.DictReader(fh)}
+        with open(anac / "defence_winners.csv", newline="", encoding="utf-8") as fh:
+            wins = [r for r in csv.DictReader(fh) if r.get("ruolo", "") not in
+                    ("IMPRESA AUSILIARIA", "PROGETTISTA INCARICATO", "SUBAPPALTATORE QUALIFICANTE IN OFFERTA")]
+        per_cig: dict[str, set] = {}
+        for r in wins:
+            per_cig.setdefault(r["cig"], set()).add(r["codice_fiscale"])
+        done_pairs = set()
+        for r in wins:
+            cf = (r.get("codice_fiscale") or "").strip().upper()
+            lot = lots.get(r["cig"])
+            if not cf or not lot or (cf, r["cig"]) in done_pairs:
+                continue
+            done_pairs.add((cf, r["cig"]))
+            fid = firm("IT" + cf if cf.isdigit() and len(cf) == 11 else None, r.get("denominazione", ""), "IT")
+            if not fid:
+                continue
+            try:
+                val = float(lot["importo_lotto"]) / max(1, len(per_cig[r["cig"]]))
+            except (TypeError, ValueError):
+                val = None
+            rows.append({"firm_id": fid, "source": "ANAC", "date": (lot.get("data_pubblicazione") or "")[:10],
+                         "ref": r["cig"], "value_eur": round(val) if val and val < 5e9 else "",
+                         "cpv": lot.get("cod_cpv", ""), "buyer": (lot.get("denominazione_amministrazione_appaltante") or "")[:80],
+                         "buyer_country": "IT"})
+    if not rows:
+        return
+    rows.sort(key=lambda r: (r["firm_id"], r["date"]))
+    with open(REG / "awards.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print(f"{len(rows)} awards -> {(REG / 'awards.csv').relative_to(ROOT)}")
+
+
 def main() -> int:
     firms: dict[str, dict] = {}       # canonical key -> firm
     alias: dict[str, str] = {}        # vat / name key -> canonical key
 
     def upsert(name: str, country: str, vat: str | None, source: str, row: dict) -> None:
+        name = html.unescape(html.unescape(name)).strip()   # ANAC names carry "&AMP;" and similar
         v = norm_vat(vat) if vat else None
         nk = f"{norm_name(name)}|{country}"
         key = alias.get(v) if v else None
@@ -128,14 +207,18 @@ def main() -> int:
             "name": e.get("vies_name") or f["name"], "vat": vat, "vat_verified": e.get("vat_valid", ""), "country": f["country"],
             # resellers ("forniture", "trading", "distribuzione") are never proposed as substitutes
             "role": "distributor" if Registry.looks_like_distributor(f["name"]) else "unverified", "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
-            "lead_time_weeks": "", "segments": ";".join(segs[:5]), "size": f["size"],
+            "lead_time_weeks": "", "segments": ";".join(segs[:5]),
+            "cpv5": ";".join(c for c, _ in Counter(c for c in f["cpv"] if c[:2] != "99").most_common(10)),
+            "size": f["size"],
             "owner_nationality": f["owner"], "lei": e.get("lei", ""), "parent_name": e.get("parent_name", ""),
-            "parent_country": e.get("parent_country", ""), "awards": f["awards"], "last_award": f["last_award"],
+            "parent_country": e.get("parent_country", ""), "parent_exception": e.get("parent_exception", ""), "tax_code": f["tax_code"] or (f["vat"][2:] if f["vat"].startswith("IT") else ""),
+            "awards": f["awards"], "last_award": f["last_award"],
             "sources": ";".join(sorted(f["sources"])), "evidence": " | ".join(f["evidence"][:2]),
             "notes": "Public procurement records; manufacturing role not verified",
             "key": key,
         })
     out.sort(key=lambda r: (-r["awards"], r["name"]))
+    write_awards({r["key"]: r["id"] for r in out}, alias)
     path = REG / "suppliers_PUBLIC.csv"
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(out[0]))

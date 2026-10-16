@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, firm_cell, segs, pager, scenario_form %}
+{% block title %}Stress test{% endblock %}
+{% block main %}
+{{ subnav('stress') }}
+<section class="intro">
+  <h1>{{ sc.label }}: who stops delivering?</h1>
+  <p class="lead">
+    {% if hit_n %}{{ "{:,}".format(hit_n) }} of {{ "{:,}".format(res_n) }} firms{% if lst %} in {{ lst.name }}{% endif %} lose output; {{ bands[0][1] }} fall below half.{% else %}No firm{% if lst %} in {{ lst.name }}{% endif %} loses output under this scenario.{% endif %}
+    {% if undeliverable %} {{ undeliverable|short }} of committed demand would slip, across the {{ with_cap }} firms with capacity data.{% endif %}
+  </p>
+</section>
+
+{{ scenario_form('/terminal/stress', sc, picker, {'segment': segment, 'country': country, 'specialist': specialist, 'list': lst.id if lst else ''}) }}
+
+<form class="filters filters-light" action="/terminal/stress" method="get">
+  {% for b in sc.block %}<input type="hidden" name="block" value="{{ b }}">{% endfor %}
+  <input type="hidden" name="duration" value="{{ sc.duration }}"><input type="hidden" name="lookthrough" value="{{ '1' if sc.lookthrough else '0' }}">
+  {% if lst %}<input type="hidden" name="list" value="{{ lst.id }}">{% endif %}
+  <label><span class="sr">Segment</span><select name="segment"><option value="">All segments</option>
+    {% for k, v in segment_labels.items()|sort(attribute='1') %}<option value="{{ k }}" {% if segment == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Country</span><select name="country"><option value="">All countries</option>
+    {% for c, n in countries %}<option value="{{ c }}" {% if country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="specialist" value="1" {% if specialist == '1' %}checked{% endif %}> Defence specialists</label>
+  <button class="btn" type="submit">Filter</button>
+  {% if lst %}<span class="tag tag-public">List: {{ lst.name }}</span> <a class="link-btn" href="/terminal/stress?{{ qs|replace('list=' ~ lst.id, '') }}">All firms</a>{% endif %}
+</form>
+
+<div class="grid-2 grid-stress">
+  <section class="card">
+    <h2>Worst-month output</h2>
+    <ul class="bands">
+    {% set mx = (bands|map(attribute=1)|max) or 1 %}
+    {% for label, n in bands %}
+      <li><span class="b-label">{{ label }}</span><span class="b-bar"><b class="{{ 'b-un' if loop.last else '' }}" style="width:{{ (n / mx * 100)|round(1) }}%"></b></span><span class="b-n">{{ "{:,}".format(n) }}</span></li>
+    {% endfor %}
+    </ul>
+    {% if binding %}
+    <h3>What binds</h3>
+    <ul class="plain small">{% for k, n in binding[:5] %}<li>{{ k }}: <strong>{{ "{:,}".format(n) }}</strong> firm{{ 's' if n != 1 }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Inputs hit</h2>
+    <div class="table-wrap">
+    <table class="table table-dense">
+      <thead><tr><th>Input</th><th class="num">Blocked</th><th>Largest origins</th></tr></thead>
+      <tbody>
+      {% for i in inputs %}{% if i.lost > 0.005 or loop.index <= 6 %}
+        <tr><td class="small">{{ i.c.label }}</td><td class="num">{{ (i.lost * 100)|round|int }}%</td><td class="small muted">{{ dict(i.top)|top_origins }}</td></tr>
+      {% endif %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="muted small">Share of Italy's imports from the blocked countries{% if sc.lookthrough %}, with EU partners' imports traced to their origin{% endif %}. Eurostat Comext.</p>
+  </section>
+</div>
+
+{% if hit %}
+<section>
+  <h2>Firms that lose output</h2>
+  <div class="table-wrap">
+  <table class="table table-dense tt">
+    <thead><tr><th>Firm</th><th>Sells</th><th>Output by month</th><th class="num">Worst</th><th class="num">Months hit</th><th>Binding input</th><th class="num" title="Committed demand that slips because of the shock; needs capacity data">Demand that slips</th></tr></thead>
+    <tbody>
+    {% for f, s in hit %}
+      <tr>
+        <td>{{ firm_cell(f) }}</td>
+        <td class="small">{{ segs(f) }}</td>
+        <td>{{ charts.spark(s.output) }}</td>
+        <td class="num"><strong>{{ (s.worst_output * 100)|round|int }}%</strong><span class="sub">m{{ s.worst_month }}</span></td>
+        <td class="num">{{ s.months_impaired }}</td>
+        <td class="small">{{ s.binding_input }}{% if f.exposure_source == 'inferred' %} <span class="muted" title="Inputs inferred from what the firm sells">*</span>{% endif %}</td>
+        <td class="num">{{ s.unmet_due_to_shock_eur|short if s.unmet_due_to_shock_eur else '–' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">* Inputs inferred from what the firm sells. Upload a supplier list with input profiles to replace them.</p>
+  {{ pager(page, pages, '/terminal/stress', qs) }}
+</section>
+{% endif %}
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

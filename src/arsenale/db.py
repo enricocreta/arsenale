@@ -85,3 +85,48 @@ def delete_audit(sm: sessionmaker[Session], audit_id: str) -> bool:
         s.delete(a)
         s.commit()
         return True
+
+
+# ---------------------------------------------------------------- supplier lists (terminal)
+class SupplierList(Base):
+    """A client's own supplier base, matched to the registry. Stays in this database only."""
+    __tablename__ = "supplier_lists"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+                                                 default=lambda: datetime.now(timezone.utc))
+    name: Mapped[str] = mapped_column(String(200))
+    filename: Mapped[str] = mapped_column(String(255))
+    rows_json: Mapped[str] = mapped_column(Text)   # [{row, name, vat, spend, firm_id, method, score}]
+
+    @property
+    def rows(self) -> list[dict]:
+        return json.loads(self.rows_json)
+
+
+def save_list(sm: sessionmaker[Session], *, name: str, filename: str, rows: list[dict]) -> SupplierList:
+    with sm() as s:
+        x = SupplierList(name=name, filename=filename, rows_json=json.dumps(rows))
+        s.add(x)
+        s.commit()
+        return x
+
+
+def get_list(sm: sessionmaker[Session], list_id: str) -> SupplierList | None:
+    with sm() as s:
+        return s.get(SupplierList, list_id)
+
+
+def recent_lists(sm: sessionmaker[Session], limit: int = 20) -> list[SupplierList]:
+    with sm() as s:
+        return list(s.scalars(select(SupplierList).order_by(SupplierList.created_at.desc()).limit(limit)))
+
+
+def delete_list(sm: sessionmaker[Session], list_id: str) -> bool:
+    with sm() as s:
+        x = s.get(SupplierList, list_id)
+        if not x:
+            return False
+        s.delete(x)
+        s.commit()
+        return True

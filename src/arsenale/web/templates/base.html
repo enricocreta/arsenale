@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Content Check{% endblock %} · Arsenale</title>
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,16 +16,20 @@
     <img src="/static/mark.svg" alt="" width="26" height="32">
     <span class="word">ARSENALE</span>
   </a>
-  <span class="module">Content Check</span>
+  <nav class="modules" aria-label="Modules">
+    <a href="/" {% if section != 'terminal' %}aria-current="page"{% endif %}>Content Check</a>
+    <a href="/terminal" {% if section == 'terminal' %}aria-current="page"{% endif %}>Terminal</a>
+  </nav>
   {% if sample_registry %}<span class="tag tag-sample" title="Substitutes and supplier origins come from a fictional sample registry">Sample supplier registry</span>{% else %}<span class="tag tag-public" title="Firms from public defence procurement records (TED, ANAC); manufacturing role not verified">Public registry · {{ "{:,}".format(registry_size) }} firms</span>{% endif %}
 </header>
 <main>
 {% block main %}{% endblock %}
 </main>
 <footer class="foot">
-  <p>Arsenale computes shares from the bill of materials, declared origins and its supplier registry. Whether a component originates in a country, and whether an agreement covers a third country, are legal calls: counsel signs them off before a report is relied on.</p>
+  {% block foot %}<p>Arsenale computes shares from the bill of materials, declared origins and its supplier registry. Whether a component originates in a country, and whether an agreement covers a third country, are legal calls: counsel signs them off before a report is relied on.</p>{% endblock %}
   <p class="muted">v{{ version }}</p>
 </footer>
+<script src="/static/tips.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

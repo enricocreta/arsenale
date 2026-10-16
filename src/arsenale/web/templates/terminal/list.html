@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, firm_table %}
+{% block title %}{{ x.name }}{% endblock %}
+{% block main %}
+{{ subnav('lists') }}
+<section class="audit-head">
+  <div>
+    <p class="crumb"><a href="/terminal/lists">My suppliers</a> / {{ x.filename }}</p>
+    <h1>{{ x.name }}</h1>
+    <p class="muted">{{ n_lines }} suppliers · {{ rows|length }} matched to the registry{% if total_spend %} · {{ ((matched_spend / total_spend) * 100)|round|int }}% of spend covered{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/terminal/stress?list={{ x.id }}">Stress test this list</a>
+    <a class="btn" href="/terminal/lists/{{ x.id }}/export.csv">CSV</a>
+  </div>
+</section>
+
+<dl class="figures figures-terminal">
+  <div><dt>Matched</dt><dd>{{ rows|length }} / {{ n_lines }}</dd><dd class="sub">{{ unmatched|length }} not in the registry</dd></div>
+  <div><dt>Hit if {{ sc.label|replace(' stops shipping for ', ' stops for ') }}</dt><dd>{{ hit|length }}</dd>
+    <dd class="sub">{% if hit_spend %}{{ hit_spend|short }} of your spend{% else %}suppliers losing output{% endif %}</dd></div>
+  <div><dt>Controlled from outside EU/EEA</dt><dd>{{ foreign|length }}</dd><dd class="sub">{% for d in foreign[:2] %}{{ d.f.name }}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  <div><dt>With capacity data</dt><dd>{{ rows|selectattr('f.capacity.saturation')|list|length }}</dd><dd class="sub">needs filed accounts</dd></div>
+</dl>
+
+{% if rows %}
+<section>
+  <h2>Matched suppliers</h2>
+  {{ firm_table(rows, sc, spend=total_spend > 0) }}
+</section>
+{% endif %}
+
+{% if unmatched %}
+<section>
+  <h2>Not matched</h2>
+  <p class="muted small">Not in the public registry: usually component makers that sell to primes rather than to ministries. These are the gaps worth profiling first.</p>
+  <div class="table-wrap">
+  <table class="table table-dense">
+    <thead><tr><th>Row</th><th>Supplier</th><th>VAT</th><th>Country</th><th class="num">Spend</th><th>Closest names</th></tr></thead>
+    <tbody>
+    {% for r in unmatched %}
+      <tr><td class="muted">{{ r.row }}</td><td>{{ r.name }}</td><td class="small">{{ r.vat }}</td><td>{{ r.country }}</td>
+        <td class="num">{{ r.spend|short if r.spend else '–' }}</td><td class="small muted">{{ r.candidates|join(', ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<form action="/terminal/lists/{{ x.id }}/delete" method="post" class="inline"><button class="link-btn" type="submit">Delete this list</button></form>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}
