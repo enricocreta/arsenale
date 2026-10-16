@@ -61,6 +61,14 @@ class Supplier:
     parent_name: str = ""
     parent_country: str = ""
     owner_nationality: str = ""
+    segments: tuple[str, ...] = ()
+    awards: int = 0
+
+    @property
+    def defence_specialist(self) -> bool:
+        """Has sold military-grade goods (weapons, military vehicles, ships, aircraft, electronics)."""
+        return any(x in ("weapons_ammunition", "military_vehicles", "naval", "aerospace", "military_electronics",
+                         "mro_military") for x in self.segments)
 
     @property
     def is_distributor(self) -> bool:
@@ -147,8 +155,8 @@ class Registry:
                 if category in s.categories and s.country in eligible and not s.is_distributor
                 and s.id not in exclude_ids and (s.control_country is None or s.control_country in eligible)]
         rank = {"spare": 0, "unknown": 1, "tight": 2}
-        pool.sort(key=lambda s: (not s.is_verified_manufacturer, rank.get(s.capacity, 1), s.lead_time_weeks or 99,
-                                 s.name))
+        pool.sort(key=lambda s: (not s.is_verified_manufacturer, not s.defence_specialist, rank.get(s.capacity, 1),
+                                 s.lead_time_weeks or 99, -s.awards, s.name))
         return pool[:limit]
 
     @staticmethod
@@ -190,5 +198,6 @@ def load_registry(suppliers_csv: str | Path | None = None, categories_csv: str |
                 lei=r.get("lei", ""), parent_name=r.get("parent_name", ""),
                 parent_country=(r.get("parent_country") or "").upper(),
                 owner_nationality=(r.get("owner_nationality") or "").upper(),
+                segments=_split(r.get("segments")), awards=int(r.get("awards") or 0),
             ))
     return Registry(sups, cats, source=sp.name)

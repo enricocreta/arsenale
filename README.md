@@ -93,14 +93,14 @@ python pipelines/registry/build_registry.py       # rebuild to pick up the enric
 | Source | What it gives | Limits |
 |---|---|---|
 | [TED](https://ted.europa.eu) | Winners of defence-directive and military-CPV awards, EU-wide: name, country, VAT or national ID, size, sometimes owner nationality | Structured winner fields only exist from the late-2023 eForms switch. Italy publishes little defence procurement here. |
-| [ANAC](https://dati.anticorruzione.it) | Italian award winners by tax code, filtered by defence buyer or military CPV | Italy only |
+| [ANAC](https://dati.anticorruzione.it) | Italian award winners by tax code, filtered by defence buyer or military CPV, 2024 on | Italy only; noisy (energy, cleaning, resellers), so only firms with industrial CPV codes are kept |
 | [VIES](https://ec.europa.eu/taxation_customs/vies/) | Whether a VAT number is valid; registered name | Some member states are down at times; retried later |
 | [GLEIF](https://www.gleif.org) | Legal entity identifier (LEI) and **ultimate parent** | Only firms that hold an LEI; matched on name + country, score ≥ 90 |
 
 What this registry is, and isn't:
 
 - **Every firm is `unverified`.** A contract award shows a firm *sold* something to a defence buyer, not that it *makes* it. A BOM line matched to one of these firms counts as *likely*, never *confirmed*, and generates a question for the client.
-- **Categories come from CPV codes** through a heuristic mapping in `build_registry.py`.
+- **Categories come from CPV codes** through a heuristic mapping in `build_registry.py`. A CPV code says what was *sold*, so resellers show up under component categories. Names that look like resellers are tagged `distributor` and never proposed as substitutes.
 - **It sees primes and integrators, not the component tier.** Tier-2 and tier-3 suppliers sell to primes, not to ministries, so they rarely appear in procurement data. Covering them needs trade-show exhibitor lists, association member directories and client BOMs.
 - **Foreign control is flagged.** If GLEIF or TED shows a parent outside the eligible countries, the line gets a `foreign_control` note, and the firm is never proposed as a substitute.
 

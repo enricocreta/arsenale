@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -22,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REG = ROOT / "data" / "registry"
 sys.path.insert(0, str(ROOT / "src"))
-from arsenale.registry import norm_name, norm_vat  # noqa: E402
+from arsenale.registry import Registry, norm_name, norm_vat  # noqa: E402
 
 # Longest prefix wins. Component categories match data/categories.csv.
 CPV_CATEGORY = {
@@ -48,6 +49,9 @@ CPV_SEGMENT = {
     "38": "instruments_optics", "48": "software", "72": "it_services", "73": "research",
     "506": "mro_military", "502": "mro", "5084": "mro_military", "42": "machinery", "358": "soldier_equipment",
 }
+
+
+PLACEHOLDER = re.compile(r"inesistente|non definit|sconosciut|^n\.?d\.?$|^-+$", re.I)
 
 
 def lookup(table: dict[str, str], code: str) -> str | None:
@@ -100,11 +104,12 @@ def main() -> int:
         if r.get("industrial") == "1":
             upsert(r["name"], r["country"], r["vat"], "TED", r)
     for r in read("anac_defence.csv"):
-        if not r["country"]:
-            continue  # foreign firms in ANAC carry no country field
+        if not r["country"] or PLACEHOLDER.search(r["name"]):
+            continue  # foreign firms in ANAC carry no country field; placeholder winners are data-entry stubs
+        # "supply" alone would let in electricity and food suppliers: require an industrial CPV
         industrial = any(lookup(CPV_SEGMENT, c) not in (None, "it_services", "research")
                          for c in (r.get("cpv5") or "").split(";") if c)
-        if industrial or int(r.get("supply_awards") or 0) > 0:
+        if industrial:
             upsert(r["name"], r["country"], r["vat"] or None, "ANAC", r)
 
     enrich = {e["key"]: e for e in read("enrichment.csv")}
@@ -121,7 +126,8 @@ def main() -> int:
         out.append({
             "id": "P" + hashlib.sha1(key.encode()).hexdigest()[:10],
             "name": e.get("vies_name") or f["name"], "vat": vat, "vat_verified": e.get("vat_valid", ""), "country": f["country"],
-            "role": "unverified", "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
+            # resellers ("forniture", "trading", "distribuzione") are never proposed as substitutes
+            "role": "distributor" if Registry.looks_like_distributor(f["name"]) else "unverified", "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
             "lead_time_weeks": "", "segments": ";".join(segs[:5]), "size": f["size"],
             "owner_nationality": f["owner"], "lei": e.get("lei", ""), "parent_name": e.get("parent_name", ""),
             "parent_country": e.get("parent_country", ""), "awards": f["awards"], "last_award": f["last_award"],
