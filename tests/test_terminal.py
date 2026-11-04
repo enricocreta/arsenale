@@ -183,3 +183,8 @@ def test_terminal_pages(mini, tmp_path, monkeypatch):
     assert "1 / 2" in page and "Nobody GmbH" in page
     bad = c.post("/terminal/lists", files={"file": ("s.xlsx", b"nonsense")})
     assert bad.status_code == 422
+
+
+def test_implausible_public_floor_is_a_data_check():
+    c = capacity(Signals(revenue_eur=1e6), Backlog(400e6, 300e6), AS_OF)   # framework ceiling vs 1m revenue
+    assert c.saturation > 100 and c.status == "check"

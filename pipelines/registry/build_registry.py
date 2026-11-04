@@ -161,9 +161,18 @@ def main() -> int:
     firms: dict[str, dict] = {}       # canonical key -> firm
     alias: dict[str, str] = {}        # vat / name key -> canonical key
 
+    # filed accounts (AIDA): ATECO, owner, and the codice fiscale <-> partita IVA pairs. Big Italian
+    # firms often have two different numbers (Leonardo: CF 00401990585, P.IVA 00881841001) and TED
+    # uses one while ANAC uses the other; mapping P.IVA to CF merges them.
+    aida = {r["codice_fiscale"].zfill(11): r for r in read_terminal("signals.csv") if r.get("codice_fiscale")}
+    piva2cf = {"IT" + r["vat"].zfill(11): cf for cf, r in aida.items()
+               if r.get("vat") and r["vat"].isdigit() and r["vat"].zfill(11) != cf}
+
     def upsert(name: str, country: str, vat: str | None, source: str, row: dict) -> None:
         name = html.unescape(html.unescape(name)).strip()   # ANAC names carry "&AMP;" and similar
         v = norm_vat(vat) if vat else None
+        if v in piva2cf:
+            v = "IT" + piva2cf[v]
         nk = f"{norm_name(name)}|{country}"
         key = alias.get(v) if v else None
         key = key or alias.get(nk) or (v or nk)
@@ -222,19 +231,33 @@ def main() -> int:
                     acc.append(hit)
         e = enrich.get(key, {})
         vat = "" if e.get("vat_valid") == "0" else f["vat"]   # VIES says it isn't a VAT number
+        tc = f["tax_code"] or (f["vat"][2:] if f["vat"].startswith("IT") else "")
+        acc = aida.get(tc.zfill(11)) if tc else None
+        ateco = (acc or {}).get("ateco", "")
+        role, note = ("distributor" if Registry.looks_like_distributor(f["name"]) else "unverified",
+                      "Public procurement records; manufacturing role not verified")
+        if ateco[:2].isdigit() and 10 <= int(ateco[:2]) <= 33:
+            role, note = "manufacturer", f"Manufacturer by ATECO {ateco} (filed accounts); plant location not verified"
+        elif ateco[:2] in ("45", "46", "47"):
+            role, note = "distributor", f"Trade by ATECO {ateco}: resells, does not make"
+        parent_name, parent_country, parent_src = e.get("parent_name", ""), e.get("parent_country", ""), "GLEIF"
+        if not parent_name and acc and acc.get("guo_country"):
+            parent_name, parent_country, parent_src = acc.get("guo_name", ""), acc["guo_country"], "AIDA"
         out.append({
             "id": "P" + hashlib.sha1(key.encode()).hexdigest()[:10],
-            "name": e.get("vies_name") or f["name"], "vat": vat, "vat_verified": e.get("vat_valid", ""), "country": f["country"],
+            "name": (acc or {}).get("name") or e.get("vies_name") or f["name"],
+            "vat": ("IT" + acc["vat"].zfill(11)) if acc and acc.get("vat", "").isdigit() else vat, "vat_verified": e.get("vat_valid", ""), "country": f["country"],
             # resellers ("forniture", "trading", "distribuzione") are never proposed as substitutes
-            "role": "distributor" if Registry.looks_like_distributor(f["name"]) else "unverified", "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
+            "role": role, "ateco": ateco, "categories": ";".join(cats), "certifications": "", "capacity": "unknown",
             "lead_time_weeks": "", "segments": ";".join(segs[:5]),
             "cpv5": ";".join(c for c, _ in Counter(c for c in f["cpv"] if c[:2] != "99").most_common(10)),
             "size": f["size"],
-            "owner_nationality": f["owner"], "lei": e.get("lei", ""), "parent_name": e.get("parent_name", ""),
-            "parent_country": e.get("parent_country", ""), "parent_exception": e.get("parent_exception", ""), "tax_code": f["tax_code"] or (f["vat"][2:] if f["vat"].startswith("IT") else ""),
+            "owner_nationality": f["owner"], "lei": e.get("lei", ""), "parent_name": parent_name,
+            "parent_country": parent_country, "parent_source": parent_src if parent_name else "",
+            "parent_exception": e.get("parent_exception", ""), "tax_code": tc,
             "awards": f["awards"], "last_award": f["last_award"],
             "sources": ";".join(sorted(f["sources"])), "evidence": " | ".join(f["evidence"][:2]),
-            "notes": "Public procurement records; manufacturing role not verified",
+            "notes": note,
             "key": key,
         })
     out.sort(key=lambda r: (-r["awards"], r["name"]))

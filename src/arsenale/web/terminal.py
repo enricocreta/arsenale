@@ -23,7 +23,8 @@ from . import charts
 PAGE = 50
 DEFAULT_BLOCK = frozenset({"CN"})
 DEFAULT_DURATION = 6
-STATUS_LABELS = {"saturated": "Saturated", "tight": "Tight", "room": "Has room", "unknown": "Unknown"}
+STATUS_LABELS = {"saturated": "Saturated", "tight": "Tight", "room": "Has room", "check": "Check data",
+                 "unknown": "Unknown"}
 MAX_LIST = 5 * 1024 * 1024
 
 

@@ -18,7 +18,8 @@ from datetime import date
 
 DEFAULTS = {"utilization": 0.80, "maintenance_capex": 0.03, "asset_turnover": 1.5, "hire_productivity": 0.5,
             "reported_horizon": 2.5}
-RELIABLE_SCHEDULE = 0.5   # share of public backlog with dated delivery needed to trust its burn rate
+RELIABLE_SCHEDULE = 0.5
+IMPLAUSIBLE = 1.5   # public contracts due in 12 months above 1.5x capacity: treat as a data problem   # share of public backlog with dated delivery needed to trust its burn rate
 
 
 @dataclass
@@ -68,6 +69,9 @@ class Capacity:
         """Plain-language capacity status used for filtering."""
         if self.saturation is None:
             return "unknown"
+        if self.is_floor and self.saturation > IMPLAUSIBLE:
+            return "check"              # public contracts alone exceed capacity by far: framework
+                                        # ceilings or misreported values, not real saturation
         s = max(self.saturation, self.saturation_12m or 0) if not self.is_floor else self.saturation
         if self.is_floor and s < 0.85:
             return "unknown"            # a floor below 85% says nothing about spare room

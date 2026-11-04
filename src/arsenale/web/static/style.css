@@ -164,6 +164,8 @@ details summary { cursor: pointer; color: var(--muted); }
 .tag-st-saturated { background: var(--bad-tint); color: var(--bad); }
 .tag-st-tight { background: var(--warn-tint); color: var(--warn); }
 .tag-st-room { background: var(--ok-tint); color: var(--ok); }
+.tag-st-check { background: var(--warn-tint); color: var(--warn); border: 1px dashed var(--warn); }
+.sat-check .sat-track b { background: repeating-linear-gradient(135deg, var(--warn) 0 4px, transparent 4px 7px); }
 .tag-st-unknown { background: transparent; color: var(--muted); border: 1px dashed var(--rule); }
 .sub { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 .nowrap { white-space: nowrap; }
