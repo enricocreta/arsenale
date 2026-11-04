@@ -1,0 +1,246 @@
+{
+ "01541040174": {
+  "file": "beretta.pdf",
+  "name": "FABBRICA D'ARMI PIETRO BERETTA - S.P.A.",
+  "codice_fiscale": "01541040174",
+  "year": "2025",
+  "pages": 183,
+  "ocr_pages": 14,
+  "has_management_report": true,
+  "backlog_eur": null,
+  "output_value_eur": null,
+  "revenue_eur": 336300000.0,
+  "evidence": [
+   {
+    "signal": "room",
+    "kind": "demand_drop",
+    "page": 40,
+    "quote": "Le esportazioni in Medio Oriente hanno beneficiato sia del completamento delle forniture di fucili automatici nell’ambito di una importante commessa ottenuta nell’anno 2024, che della prosecuzione delle consegne previste nell’ambito di un consolidato accordo pluriennale.  Settore Civile e Sportivo armi: la significativa contrazione del volume d’affari è principalmente imputabile al calo della dom"
+   },
+   {
+    "signal": "room",
+    "kind": "short_time_work",
+    "page": 43,
+    "quote": "La riduzione delle ore lavorate nel primo semestre rispetto al 2024, anche per effetto del ricorso al Contratto di Solidarietà, è stata quasi interamente recuperata nella seconda parte dell’anno grazie al ricorso al lavoro straordinario e all’assunzione di personale a tempo determinato."
+   },
+   {
+    "signal": "full",
+    "kind": "extra_shifts",
+    "page": 43,
+    "quote": "La riduzione delle ore lavorate nel primo semestre rispetto al 2024, anche per effetto del ricorso al Contratto di Solidarietà, è stata quasi interamente recuperata nella seconda parte dell’anno grazie al ricorso al lavoro straordinario e all’assunzione di personale a tempo determinato."
+   },
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 44,
+    "quote": "Le attrezzature per nuovi prodotti ed incremento della capacità produttiva hanno comportato un esborso di circa 1,2 milioni di euro."
+   },
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 44,
+    "quote": "Tra questi evidenziamo la preparazione del nuovo reparto che ospiterà il nuovo macchinario DLC, la lavatrice dedicata e la macchina prototipale per lo studio dell’eliminazione dell’utilizzo in produzione del cromo esavalente nell’ambito del progetto Cromozero cofinanziato dal Programma LIFE dell’Unione Europea tramite il Grant Agreement LIFE20 ENV/IT/000494."
+   }
+  ],
+  "status": "room",
+  "backlog_years": null
+ },
+ "00810220137": {
+  "file": "fiocchi.pdf",
+  "name": "FIOCCHI MUNIZIONI S.P.A.",
+  "codice_fiscale": "00810220137",
+  "year": "2025",
+  "pages": 96,
+  "ocr_pages": 81,
+  "has_management_report": true,
+  "backlog_eur": null,
+  "output_value_eur": null,
+  "revenue_eur": null,
+  "evidence": [
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 77,
+    "quote": "Gli investimenti realizzati hanno interessato numerosi ambiti, con l'obiettivo di sostenere la crescita produttiva, migliorare l'efficienza operativa e garantire la conformità alle normative vigenti. «L'azienda ha investito in nuove attrezzature e macchinari per l'ampliamento della capacità produttiva, con particolare riferimento alla produzione delle palle dei calibri 5,45, 5,56 ; nello stabilime"
+   }
+  ],
+  "status": "expanding",
+  "backlog_years": null
+ },
+ "02854220213": {
+  "file": "idv.pdf",
+  "name": "IDV DEFENCE VEHICLES ITALIA S.P.A.",
+  "codice_fiscale": "02854220213",
+  "year": "2025",
+  "pages": 112,
+  "ocr_pages": 8,
+  "has_management_report": true,
+  "backlog_eur": null,
+  "output_value_eur": null,
+  "revenue_eur": 974672000.0,
+  "evidence": [
+   {
+    "signal": "full",
+    "kind": "hiring_constraint",
+    "page": 75,
+    "quote": "La difficoltà di assumere nuovi dipendenti a Bolzano ha portato l’azienda a diversificare ed intensificare le assunzioni anche nel 2025 nella divisione propulsione a Torino e nella divisione software a Piacenza."
+   },
+   {
+    "signal": "control",
+    "kind": "ownership_change",
+    "page": 84,
+    "quote": "Nel corso del 2025, a partire da fine luglio, è iniziato un confronto con i rappresentanti nazionali di Fim-Cisl, Uilm-Uil, Fismic-Confsal, Uglm-Ugl, AQCFR e Fiom-Cgil, sviluppatosi presso il Ministero delle Imprese e del Made in Italy (MIMIT) in relazione all’annunciato accordo di Iveco Group con Leonardo per la cessione del business Difesa (marchi IDV e ASTRA), operazione che si prevede si concl"
+   },
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 89,
+    "quote": "L’attività degli stabilimenti di Bolzano e Vittorio Veneto migliorerà la propria capacità produttiva e non sarà necessario il ricorso alla Cassa Integrazione Ordinaria."
+   },
+   {
+    "signal": "full",
+    "kind": "long_backlog",
+    "page": 89,
+    "quote": "Se da un lato le acquisizioni di ordini per i Trucks Italia traguardano un orizzonte temporale fino al 2039, anche le commesse relative ai Multirole e agli Armoured sono distribuite su un periodo superiore ai 10 anni e garantiscono una visione che consente di superare la soglia del quinquennio, tipica del medio-termine."
+   }
+  ],
+  "status": "full",
+  "backlog_years": null
+ },
+ "04764891000": {
+  "file": "orizzonte.pdf",
+  "name": "ORIZZONTE - SISTEMI NAVALI S.P.A.",
+  "codice_fiscale": "04764891000",
+  "year": "2025",
+  "pages": 77,
+  "ocr_pages": 74,
+  "has_management_report": true,
+  "backlog_eur": 3085634000.0,
+  "output_value_eur": 621986000.0,
+  "revenue_eur": 621986000.0,
+  "evidence": [
+   {
+    "signal": "info",
+    "kind": "backlog",
+    "page": 8,
+    "quote": "La rilevante variazione in negativo degli ordini acquisiti è tuttavia da imputare esclusivamente alla mancata finalizzazione del contratto DDX a seguito di criticità che ha incontrato l'Amministrazione Difesa nell'attribuzione del Programma ad OCCAR ed alla pubblicazione dell'iniziativa su TED (Tender electronic daily) avvenuta solo a fine dicembre 2025. e II Carico di lavoro (Backlog), da svilupp"
+   }
+  ],
+  "status": "full",
+  "backlog_years": 5.0
+ },
+ "03188560985": {
+  "file": "rwm.pdf",
+  "name": "RWM ITALIA S.P.A.",
+  "codice_fiscale": "03188560985",
+  "year": "2025",
+  "pages": 113,
+  "ocr_pages": 12,
+  "has_management_report": true,
+  "backlog_eur": 757000000.0,
+  "output_value_eur": null,
+  "revenue_eur": 750000000.0,
+  "evidence": [
+   {
+    "signal": "info",
+    "kind": "backlog",
+    "page": 63,
+    "quote": "Il portafoglio ordini di fine esercizio è pari a 757 milioni di Euro, di cui:  675 milioni di Euro relativi a contratti facenti parte del business caratteristico  71 milioni di Euro relativi a contratti di rivendita di prodotti del Gruppo  11 milioni di Euro relativi a contratti infra-gruppo facenti parte del business 58 pag. 63 di 113"
+   },
+   {
+    "signal": "full",
+    "kind": "extra_shifts",
+    "page": 68,
+    "quote": "L’andamento della produzione  Considerazioni Generali In continuità con il 2024, tutte le linee produttive sia Ghedi che a Domusnovas hanno lavorato a ritmo sostenuto lavorando su turni avvicendati."
+   }
+  ],
+  "status": "full",
+  "backlog_years": 1.0
+ },
+ "05799360630": {
+  "file": "tecnam.pdf",
+  "name": "COSTRUZIONI AERONAUTICHE TECNAM S.P.A.",
+  "codice_fiscale": "05799360630",
+  "year": "2025",
+  "pages": 120,
+  "ocr_pages": 5,
+  "has_management_report": true,
+  "backlog_eur": null,
+  "output_value_eur": null,
+  "revenue_eur": 130000000.0,
+  "evidence": [
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 23,
+    "quote": "Ampliamento CAPUA nuovo Capannone Industriale (elevazione della struttura portante);"
+   },
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 31,
+    "quote": "Nuovo opificio Capua in corso di costruzione per Euro 2.421.749."
+   },
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 65,
+    "quote": "Inoltre, continua la costruzione di un nuovo capannone;"
+   },
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 69,
+    "quote": "Nei primi mesi del 2024 con regolare concessione edilizia rilasciata dal Comune di Capua si è conclusa l’edificazione di una delle due nuove strutture adiacenti con la realizzazione di un corpo di Fabbrica su 2° piano rialzato ad uso uffici e continua la realizzazione di un nuovo capannone."
+   },
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 74,
+    "quote": "CDS000816) La Domanda di Accesso è stata presentata in data 30/07/2020 per realizzare il Programma di Sviluppo industriale quale rafforzamento del posizionamento competitivo aziendale secondo due principali direttrici: 1) Obiettivo di supportare lo sviluppo del nuovo velivolo Tecnam Pxxx. 2) Ampliamento della capacità produttiva."
+   },
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 75,
+    "quote": "Investimento complessivo € 42.754.879,70 di cui: 1) Quale Programma di Ricerca e Sviluppo per il Nuovo Pxxx € 18.676.872,56 contributo a fondo perduto previsto di € 10.575.582. 2) Quale Progetto d’investimento relativo all’ampliamento della capacità produttiva € 24.078.007,16, contributo a fondo perduto previsto 7.825.352,33 nonché un finanziamento agevolato previsto di € 10.233.153,04."
+   },
+   {
+    "signal": "expanding",
+    "kind": "new_plant",
+    "page": 92,
+    "quote": "-! Ampliamento CAPUA nuovo Capannone Industriale (elevazione della struttura portante);"
+   },
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 111,
+    "quote": "A tal proposito, comunica che è in fase di completamento una nuova struttura adiacente al sito produttivo di Capua, destinata ad aumentare la capacità produttiva e commerciale dell’azienda."
+   }
+  ],
+  "status": "expanding",
+  "backlog_years": null
+ },
+ "02024950368": {
+  "file": "tironi.pdf",
+  "name": "ELETTROMECCANICA TIRONI - S.R.L.",
+  "codice_fiscale": "02024950368",
+  "year": "2025",
+  "pages": 66,
+  "ocr_pages": 12,
+  "has_management_report": true,
+  "backlog_eur": null,
+  "output_value_eur": null,
+  "revenue_eur": 12800000.0,
+  "evidence": [
+   {
+    "signal": "expanding",
+    "kind": "capacity_increase",
+    "page": 48,
+    "quote": "I risultati raggiunti confermano la validità della strategia perseguita negli ultimi esercizi, volta ad aumentare la capacità produttiva, migliorare l’efficienza dei processi, rafforzare l’organizzazione aziendale e consolidare la presenza sui mercati internazionali."
+   }
+  ],
+  "status": "expanding",
+  "backlog_years": null
+ }
+}

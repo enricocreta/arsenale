@@ -19,6 +19,7 @@ from datetime import date
 DEFAULTS = {"utilization": 0.80, "maintenance_capex": 0.03, "asset_turnover": 1.5, "hire_productivity": 0.5,
             "reported_horizon": 2.5}
 RELIABLE_SCHEDULE = 0.5
+MIN_PUBLIC_SHARE = 0.10   # public backlog must be at least 10% of the reported backlog to set its burn rate
 IMPLAUSIBLE = 1.5   # public contracts due in 12 months above 1.5x capacity: treat as a data problem   # share of public backlog with dated delivery needed to trust its burn rate
 
 
@@ -63,10 +64,15 @@ class Capacity:
     saturation_12m: float | None
     confidence: str                     # high | medium | low | no_revenue
     is_floor: bool                      # committed demand is public contracts only: real demand is higher
+    filing_status: str = ""             # full | room | expanding, read from the firm's own annual report
 
     @property
     def status(self) -> str:
-        """Plain-language capacity status used for filtering."""
+        """Plain-language capacity status used for filtering.
+
+        What the firm says in its own management report beats an estimate from public contracts."""
+        if self.filing_status in ("full", "room", "expanding"):
+            return self.filing_status
         if self.saturation is None:
             return "unknown"
         if self.is_floor and self.saturation > IMPLAUSIBLE:
@@ -92,9 +98,14 @@ def capacity(sig: Signals, bl: Backlog | None, as_of: date, p: dict | None = Non
     use_reported = bool(sig.reported_backlog_eur and sig.reported_backlog_eur > 0)
     if use_reported:
         public_rate = bl.committed_12m_eur / bl.backlog_eur if bl.backlog_eur > 0 else None
-        if public_rate is not None and bl.high_conf_pct >= RELIABLE_SCHEDULE:
+        # the public delivery schedule says how fast the whole book burns only when public contracts are a
+        # real part of it: five small contracts can't set the pace of a EUR 757m backlog (RWM, 2025)
+        representative = bl.backlog_eur >= MIN_PUBLIC_SHARE * sig.reported_backlog_eur
+        if public_rate is not None and bl.high_conf_pct >= RELIABLE_SCHEDULE and representative:
             burn, burn_src = public_rate, "public_schedule"
         else:
+            # above 100% means the book can't be delivered within the horizon at current capacity
+            # (Orizzonte 2025: 5 years of orders -> ~160%). That is the signal, not an error.
             burn, burn_src = 1 / p["reported_horizon"], "horizon"
         committed, source = sig.reported_backlog_eur * burn, "reported_backlog"
     else:

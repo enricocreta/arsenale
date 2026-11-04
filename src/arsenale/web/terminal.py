@@ -23,8 +23,10 @@ from . import charts
 PAGE = 50
 DEFAULT_BLOCK = frozenset({"CN"})
 DEFAULT_DURATION = 6
-STATUS_LABELS = {"saturated": "Saturated", "tight": "Tight", "room": "Has room", "check": "Check data",
-                 "unknown": "Unknown"}
+REPORT_LABELS = {"full": "Full", "at_limit": "At its limit", "room": "Has room", "room_coming": "Room coming",
+                 "unclear": "Unclear", "none": "Not read"}
+STATUS_LABELS = {"saturated": "Saturated", "full": "Full", "tight": "Tight", "room": "Has room",
+                 "expanding": "Expanding", "check": "Check data", "unknown": "Unknown"}
 MAX_LIST = 5 * 1024 * 1024
 
 
@@ -66,7 +68,7 @@ def quarterly(t: Terminal, f: Firm, as_of: date) -> tuple[list[tuple[str, float,
 
 def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, registry: Registry, sm) -> None:
     env = tpl.env
-    env.globals.update(segment_labels=SEGMENT_LABELS, status_labels=STATUS_LABELS, charts=charts,
+    env.globals.update(segment_labels=SEGMENT_LABELS, status_labels=STATUS_LABELS, report_labels=REPORT_LABELS, charts=charts,
                        military=MILITARY, terminal_cats=t.cats)
     env.filters["short"] = charts.eur_short
     env.filters["top_origins"] = lambda mix, n=3: ", ".join(
@@ -96,11 +98,12 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
 
     def filters(request: Request) -> dict:
         q = request.query_params
-        return {k: q.get(k, "") for k in ("q", "category", "segment", "country", "status", "control", "specialist")}
+        return {k: q.get(k, "") for k in ("q", "category", "segment", "country", "status", "report", "control",
+                                            "specialist")}
 
     def run_search(fl: dict) -> list[Firm]:
         return t.search(q=fl["q"], category=fl["category"], segment=fl["segment"], country=fl["country"],
-                        status=fl["status"], control=fl["control"], specialist=fl["specialist"] == "1", rules=rules)
+                        status=fl["status"], report=fl["report"], control=fl["control"], specialist=fl["specialist"] == "1", rules=rules)
 
     base_ctx = lambda: {"section": "terminal", "cov": t.coverage(), "cat_labels": cat_labels,  # noqa: E731
                         "countries": t.countries(), "as_of": t.as_of}

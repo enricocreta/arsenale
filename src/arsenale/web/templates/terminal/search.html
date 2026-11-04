@@ -21,7 +21,11 @@
     {% for c, n in countries %}<option value="{{ c }}" {% if fl.country == c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}</select></label>
   <label><span class="sr">Capacity</span>
     <select name="status"><option value="">Any capacity</option>
-    {% for k in ['room', 'tight', 'saturated', 'check', 'unknown'] %}<option value="{{ k }}" {% if fl.status == k %}selected{% endif %}>{{ status_labels[k] }}</option>{% endfor %}</select></label>
+    {% for k in ['room', 'expanding', 'tight', 'full', 'saturated', 'check', 'unknown'] %}<option value="{{ k }}" {% if fl.status == k %}selected{% endif %}>{{ status_labels[k] }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Annual report</span>
+    <select name="report"><option value="">Any report</option>
+    <option value="any" {% if fl.report == 'any' %}selected{% endif %}>Report read</option>
+    {% for k in ['room', 'room_coming', 'full', 'at_limit', 'unclear'] %}<option value="{{ k }}" {% if fl.report == k %}selected{% endif %}>{{ report_labels[k] }}</option>{% endfor %}</select></label>
   <label><span class="sr">Control</span>
     <select name="control"><option value="">Any owner</option>
       <option value="eligible" {% if fl.control == 'eligible' %}selected{% endif %}>Not controlled from outside EU/EEA</option>

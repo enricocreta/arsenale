@@ -188,3 +188,21 @@ def test_terminal_pages(mini, tmp_path, monkeypatch):
 def test_implausible_public_floor_is_a_data_check():
     c = capacity(Signals(revenue_eur=1e6), Backlog(400e6, 300e6), AS_OF)   # framework ceiling vs 1m revenue
     assert c.saturation > 100 and c.status == "check"
+
+
+def test_report_signals_join_and_filter(mini, tmp_path):
+    write(tmp_path / "terminal" / "report_signals.csv", [
+        {"firm": "1234567890", "year": "2025", "verdict": "room", "signal": "short_time_work",
+         "finding": "Short-time work in H1", "quote": "contratto di solidarietà", "page": "43", "document": "Bilancio"}])
+    t = Terminal(tmp_path, as_of=AS_OF)
+    f = t.by_id["P1"]
+    assert f.report_verdict == "room" and f.report[0]["page"] == "43"   # tax code matched without leading zero
+    assert [x.id for x in t.search(report="room")] == ["P1"]
+    assert t.by_id["P2"].report_verdict == "none"
+
+
+def test_small_public_book_does_not_set_burn_rate_of_large_backlog():
+    # RWM 2025: EUR 757m reported backlog, EUR 0.2m of public contracts mostly due within 12 months
+    c = capacity(Signals(revenue_eur=311e6, reported_backlog_eur=757e6), Backlog(217e3, 196e3, 0.58), AS_OF)
+    assert c.burn_source == "horizon" and c.committed_12m_eur == pytest.approx(757e6 / 2.5)
+

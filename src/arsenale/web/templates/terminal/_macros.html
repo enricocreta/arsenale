@@ -34,6 +34,7 @@
     <th>Sells</th>
     <th class="num" title="Contract awards found in TED and ANAC since January 2024">Awards since 2024</th>
     <th class="num" title="Value still to deliver on Italian public contracts (ANAC)">Public backlog</th>
+    <th title="What the latest annual report says about capacity, with the quote on hover">Annual report</th>
     <th title="Committed demand over capacity, now (bar) and in 12 months (tick)">Capacity</th>
     <th title="{{ sc.label }}. Inputs inferred from what the firm sells unless marked profiled.">If {{ sc.label|replace(' stops shipping for ', ' stops for ') }}</th>
   </tr></thead>
@@ -45,6 +46,7 @@
       <td class="small">{{ segs(f) }}</td>
       <td class="num">{{ r.d.n }}{% if r.d.value %}<span class="sub">{{ r.d.value|short }}</span>{% endif %}</td>
       <td class="num">{% if f.backlog and f.backlog.backlog_eur %}{{ f.backlog.backlog_eur|short }}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td>{{ report_tag(f) }}</td>
       <td>{{ charts.meter(c.saturation, c.saturation_12m, c.status, c.is_floor) if c else '' }}</td>
       <td class="stress-cell">
         {% if s %}
@@ -89,4 +91,10 @@
   {% for k, v in extra.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
   <button class="btn btn-primary" type="submit">Run</button>
 </form>
+{% endmacro %}
+
+{% macro report_tag(f) %}
+{% if f.report %}{% set r = f.report[0] %}
+<span class="tag tag-rp-{{ f.report_verdict }}" data-tip="{{ r.finding }}{% if r.page %} (p. {{ r.page }}){% endif %}" tabindex="0">{{ report_labels[f.report_verdict] }}</span>
+{% else %}<span class="muted small">–</span>{% endif %}
 {% endmacro %}

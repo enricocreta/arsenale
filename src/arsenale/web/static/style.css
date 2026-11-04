@@ -163,6 +163,8 @@ details summary { cursor: pointer; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .tag-st-saturated { background: var(--bad-tint); color: var(--bad); }
 .tag-st-tight { background: var(--warn-tint); color: var(--warn); }
+.tag-st-full { background: var(--bad-tint); color: var(--bad); }
+.tag-st-expanding { background: var(--accent-tint); color: var(--accent); }
 .tag-st-room { background: var(--ok-tint); color: var(--ok); }
 .tag-st-check { background: var(--warn-tint); color: var(--warn); border: 1px dashed var(--warn); }
 .sat-check .sat-track b { background: repeating-linear-gradient(135deg, var(--warn) 0 4px, transparent 4px 7px); }
@@ -235,3 +237,19 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
   .sat { min-width: 0; }
   .sat-track { width: 60px; }
 }
+
+.filing-verdict { font-size: 16px; max-width: 80ch; }
+.quotes { list-style: none; padding: 0; margin: 12px 0; }
+.quotes li { padding: 10px 0; border-bottom: 1px solid var(--rule); max-width: 95ch; }
+.quotes q { font-style: italic; }
+.quotes .tag { margin-right: 6px; }
+
+.tag-rp-full, .tag-rp-at_limit { background: var(--bad-tint); color: var(--bad); }
+.tag-rp-room { background: var(--ok-tint); color: var(--ok); }
+.tag-rp-room_coming { background: var(--accent-tint); color: var(--accent); }
+.tag-rp-unclear { background: transparent; color: var(--muted); border: 1px dashed var(--rule); }
+.signals { list-style: none; padding: 0; margin: 0; max-width: 820px; }
+.signals li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.signals li p { margin: 0 0 4px; }
+.signals blockquote { margin: 4px 0; padding-left: 12px; border-left: 3px solid var(--rule); color: var(--muted); font-style: italic; }
+h2 .tag { vertical-align: middle; margin-left: 8px; }

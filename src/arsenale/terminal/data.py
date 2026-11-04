@@ -16,6 +16,7 @@ A firm without an exposure profile gets one inferred from what it sells (SEGMENT
 from __future__ import annotations
 
 import csv
+import json
 import os
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -111,6 +112,13 @@ class Firm:
     capacity: Capacity | None = None
     parent_exception: str = ""    # GLEIF reason for not reporting a parent (NON_PUBLIC = withheld)
     cpv: tuple[str, ...] = ()     # 5-digit CPV classes of what it sold, most frequent first
+    report: list[dict] = field(default_factory=list)   # capacity signals read in the annual report
+
+    @property
+    def report_verdict(self) -> str:
+        """What the annual report says about capacity: full, at_limit, room, room_coming, unclear, or none."""
+        return self.report[0]["verdict"] if self.report else "none"
+    filing: dict | None = None    # capacity signals read from its annual report (extract_signals.py)
 
     @property
     def control_country(self) -> str | None:
@@ -172,6 +180,10 @@ class Terminal:
             explicit[k.zfill(11) if k.isdigit() else k].append(
                 Exposure(r["category"].strip(), _f(r.get("stock_months")), mix or None, r.get("source") or "analyst"))
 
+        report = defaultdict(list)
+        for r in _read(self.dir / "terminal" / "report_signals.csv"):
+            k = r["firm"].strip()
+            report[k.zfill(11) if k.isdigit() else k].append(r)
         firms = []
         for r in _read(self.dir / "registry" / "suppliers_PUBLIC.csv"):
             tc = (r.get("tax_code") or "").zfill(11) if r.get("tax_code") else ""
@@ -199,7 +211,18 @@ class Terminal:
                                     _f(b.get("backlog_high_conf_pct")) or 0, _f(b.get("defense_backlog_pct")),
                                     int(_f(b.get("active_contracts")) or 0))
             f.exposures = explicit.get(tc) or explicit.get(f.vat) or explicit.get(f.id) or self.infer_exposure(f)
+            f.report = report.get(tc) or report.get(f.id) or []
+            # reviewed annual-report facts (data/terminal/report_signals.csv). The automatic extractor's
+            # output (filing_signals.json) is only a candidate list: its numbers are not used unreviewed.
+            for r in f.report:
+                v = _f(r.get("value_eur"))
+                if v and r["signal"] == "output_value" and v > (f.signals.revenue_eur or 0):
+                    f.signals.revenue_eur = v      # long contracts: production value measures activity
+                if v and r["signal"] == "order_horizon" and not f.signals.reported_backlog_eur:
+                    f.signals.reported_backlog_eur = v
             f.capacity = capacity(f.signals, f.backlog, self.as_of, self.params)
+            f.capacity.filing_status = {"full": "full", "at_limit": "full", "room": "room",
+                                        "room_coming": "expanding"}.get(f.report_verdict, "")
             firms.append(f)
         return firms
 
@@ -239,6 +262,7 @@ class Terminal:
 
     # ---------------------------------------------------------------- search
     def search(self, q: str = "", category: str = "", segment: str = "", country: str = "", status: str = "",
+               report: str = "",
                control: str = "", specialist: bool = False, rules: Rules | None = None) -> list[Firm]:
         ql = q.lower().strip()
         out = []
@@ -255,6 +279,8 @@ class Terminal:
                 continue
             if status and (f.capacity.status if f.capacity else "unknown") != status:
                 continue
+            if report and (f.report_verdict != report if report != "any" else not f.report):
+                continue
             if specialist and not f.defence_specialist:
                 continue
             if control == "eligible" and rules and f.control_country and f.control_country not in rules.eligible:
@@ -262,7 +288,8 @@ class Terminal:
             if control == "foreign" and not f.control_country:
                 continue
             out.append(f)
-        out.sort(key=lambda f: (f.capacity.saturation is None, not f.defence_specialist, -f.awards, f.name))
+        out.sort(key=lambda f: (not f.report, f.capacity.saturation is None, not f.defence_specialist, -f.awards,
+                                f.name))
         return out
 
     def countries(self) -> list[tuple[str, int]]:
@@ -327,7 +354,7 @@ class Terminal:
         if not a:
             return []
         wa = sum(idf.get(c, 0) for c in a)
-        rank = {"room": 0, "unknown": 1, "tight": 2, "saturated": 3}
+        rank = {"room": 0, "expanding": 1, "unknown": 2, "check": 2, "tight": 3, "full": 4, "saturated": 4}
         out = []
         for g in self.firms:
             if g.id == f.id or g.role == "distributor" or g.name == f.name or g.country not in eligible:

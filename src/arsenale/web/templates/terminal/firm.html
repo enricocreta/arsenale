@@ -68,6 +68,38 @@
   {% else %}<p class="muted">No awards on file.</p>{% endif %}
 </section>
 
+{% if f.filing %}{% set fl = f.filing %}
+<section class="filing">
+  <h2>What its {{ fl.year }} annual report says</h2>
+  <p class="filing-verdict">{{ status_tag(cap) }}
+    {% if fl.status == 'full' %}Running at or near its limit, by its own account.
+    {% elif fl.status == 'room' %}Short-time work in use: it has idle hours it could sell.
+    {% elif fl.status == 'expanding' %}Adding capacity: more room is coming.
+    {% else %}The report gives no clear capacity signal.{% endif %}
+    {% if fl.backlog_eur %}Order backlog <strong>{{ fl.backlog_eur|short }}</strong>{% if cap.revenue_eur %}, about {{ (fl.backlog_eur / cap.revenue_eur)|round(1) }} years of output{% endif %}.{% endif %}
+  </p>
+  <ul class="quotes">
+  {% for e in fl.evidence if e.signal != 'info' or e.kind == 'backlog' %}
+    <li><span class="tag tag-quiet">{{ {'short_time_work': 'Short-time work', 'demand_drop': 'Demand drop', 'continuous_operation': '24/7 operation', 'extra_shifts': 'Extra shifts', 'hiring_constraint': 'Hiring constraint', 'unit_unavailable': 'Unit unavailable', 'long_backlog': 'Long order horizon', 'new_plant': 'New plant', 'capacity_increase': 'Capacity increase', 'ownership_change': 'Ownership change', 'backlog': 'Order backlog'}.get(e.kind, e.kind) }}</span>
+      <q>{{ e.quote }}</q> <span class="muted small">p. {{ e.page }}</span></li>
+  {% endfor %}
+  </ul>
+  <p class="muted small">Sentences extracted automatically from the filed accounts{% if fl.ocr_pages %} ({{ fl.ocr_pages }} of {{ fl.pages }} pages read by OCR){% endif %}. Each one links a claim to its page: check before relying on it.</p>
+</section>
+{% endif %}
+
+{% if f.report %}
+<section>
+  <h2>What the annual report says <span class="tag tag-rp-{{ f.report_verdict }}">{{ report_labels[f.report_verdict] }}</span></h2>
+  <ul class="signals">
+  {% for r in f.report %}
+    <li><p>{{ r.finding }}</p>{% if r.quote %}<blockquote lang="it">“{{ r.quote }}”</blockquote>{% endif %}
+      <p class="muted small">{{ r.document }} {{ r.year }}{% if r.page %}, p. {{ r.page }}{% endif %}</p></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section>
   <h2>Capacity</h2>
   {% if cap.capacity_now_eur %}
