@@ -218,7 +218,7 @@ class Terminal:
                 v = _f(r.get("value_eur"))
                 if v and r["signal"] == "output_value" and v > (f.signals.revenue_eur or 0):
                     f.signals.revenue_eur = v      # long contracts: production value measures activity
-                if v and r["signal"] == "order_horizon" and not f.signals.reported_backlog_eur:
+                if v and r["signal"] in ("order_horizon", "order_drop") and not f.signals.reported_backlog_eur:
                     f.signals.reported_backlog_eur = v
                 if r["signal"] == "controlled_by" and r.get("country") and not f.parent_country:
                     f.parent_name, f.parent_country = r["finding"].replace("Owned by ", "").split(" (")[0], r["country"]

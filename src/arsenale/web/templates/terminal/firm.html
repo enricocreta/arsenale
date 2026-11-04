@@ -38,8 +38,14 @@
     <dd class="sub">{% if f.backlog and f.backlog.backlog_eur %}{{ (f.backlog.high_conf_pct * 100)|round|int }}% with reliable dates{% elif f.country == 'IT' %}none open{% else %}ANAC covers Italy only{% endif %}</dd></div>
   <div><dt>Committed, next 12 months</dt><dd>{{ cap.committed_12m_eur|short if cap.committed_12m_eur else '–' }}</dd>
     <dd class="sub">{% if cap.demand_source == 'reported_backlog' %}from reported backlog{% elif cap.demand_source == 'public_contracts_floor' %}public contracts only: a floor{% else %}no backlog data{% endif %}</dd></div>
-  <div><dt>Capacity</dt><dd>{% if cap.saturation is not none %}{{ (cap.saturation * 100)|round|int }}%{% else %}–{% endif %}</dd>
-    <dd class="sub">{% if cap.saturation is not none %}{{ status_tag(cap) }}{% if cap.saturation_12m is not none %} {{ (cap.saturation_12m * 100)|round|int }}% in 12 months{% endif %}{% else %}needs revenue (AIDA){% endif %}</dd></div>
+  <div><dt>Capacity</dt>
+    {% if f.report %}
+    <dd>{{ report_labels[f.report_verdict] }}</dd>
+    <dd class="sub">from the {{ f.report[0].year }} annual report{% if cap.saturation is not none and not cap.is_floor %} · {{ (cap.saturation * 100)|round|int }}% of capacity committed{% endif %}</dd>
+    {% else %}
+    <dd>{% if cap.saturation is not none %}{% if cap.is_floor %}≥ {% endif %}{{ (cap.saturation * 100)|round|int }}%{% else %}–{% endif %}</dd>
+    <dd class="sub">{% if cap.saturation is not none %}{{ status_tag(cap) }}{% if cap.is_floor %} public contracts only{% elif cap.saturation_12m is not none %} {{ (cap.saturation_12m * 100)|round|int }}% in 12 months{% endif %}{% else %}needs revenue (AIDA){% endif %}</dd>
+    {% endif %}</div>
 </dl>
 
 <section>
