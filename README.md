@@ -1,6 +1,23 @@
 # Arsenale
 
-Industrial-readiness intelligence for European defence. This repository holds the first product, **Content Check**, plus the research pipelines behind the capacity terminal.
+> **Status: early development.** Interfaces, data and outputs change often. Not yet for production use.
+
+Arsenale is an industrial-readiness intelligence platform for European defence. Europe is spending more on defence than it has in decades, and EU programmes such as SAFE now require most of each product's component cost to come from European sources. Prime contractors and their SME suppliers need to know two things fast: how European their bill of materials really is, and whether the supplier base can deliver the volumes being ordered.
+
+Arsenale answers both:
+
+- **Content Check** (v0.1, working): audits a bill of materials against the SAFE European-content rule and proposes the fastest, cheapest supplier swaps to get above the threshold.
+- **Capacity terminal** (in progress): maps the Italian and European defence supply base from public procurement records and company filings, and models capacity, backlog and exposure to geographic stress.
+
+Built in Python (FastAPI, pandas), with an HTML front end and an Excel report output.
+
+## Roadmap
+
+- [x] Content Check: BOM parsing (EN/IT headers), origin resolution, SAFE verdict, swap optimiser, Excel report
+- [x] Public supplier registry built from procurement records
+- [ ] Capacity model and backlog pipeline calibrated on company filings
+- [ ] Interactive capacity terminal
+- [ ] Calibration of requalification times and EU-sourcing premiums with buyers
 
 ## Content Check (v0.1)
 
