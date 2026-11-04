@@ -86,7 +86,8 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         lt = lookthrough != "0"
         names = {k: lab for k, lab, _ in t.origins(40)}
         return {"block": b, "duration": d, "lookthrough": lt,
-                "label": f"{', '.join(names.get(x, x) for x in sorted(b))} stops shipping for {d} month{'s' if d > 1 else ''}"}
+                "label": f"{' and '.join(names.get(x, x) for x in sorted(b))} "
+                         f"{'stop' if len(b) > 1 else 'stops'} shipping for {d} month{'s' if d > 1 else ''}"}
 
     def picker() -> list[tuple[str, str]]:
         eu = rules.eligible
@@ -110,33 +111,35 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
 
     # ---------------------------------------------------------------- search
     @app.get("/terminal", response_class=HTMLResponse)
-    def search(request: Request, page: int = 1):
+    def search(request: Request, page: int = 1, block: list[str] = Query(default=[]), duration: int | None = None):
         fl = filters(request)
         found = run_search(fl)
         page = max(1, page)
-        sc = scenario(None, None, None)
+        sc = scenario(block, duration, None)
         rows = rows_for(found[(page - 1) * PAGE: page * PAGE], sc)
         counts = defaultdict(int)
         for f in found:
             counts[f.capacity.status if f.capacity else "unknown"] += 1
-        qs = urlencode({k: v for k, v in fl.items() if v})
+        qs = urlencode([(k, v) for k, v in fl.items() if v] + [("block", b) for b in sorted(sc["block"])]
+                       + [("duration", sc["duration"])])
         return tpl.TemplateResponse(request, "terminal/search.html", base_ctx() | {
             "fl": fl, "rows": rows, "total": len(found), "page": page, "pages": (len(found) - 1) // PAGE + 1,
-            "qs": qs, "counts": counts, "sc": sc})
+            "qs": qs, "counts": counts, "sc": sc, "picker": picker()})
 
     @app.get("/terminal/export.csv")
-    def export(request: Request):
+    def export(request: Request, block: list[str] = Query(default=[]), duration: int | None = None):
         found = run_search(filters(request))
-        return csv_response(found, "arsenale_suppliers.csv")
+        return csv_response(found, "arsenale_suppliers.csv", sc=scenario(block, duration, None))
 
-    def csv_response(found: list[Firm], name: str, extra: dict | None = None) -> Response:
-        sc = scenario(None, None, None)
+    def csv_response(found: list[Firm], name: str, extra: dict | None = None, sc: dict | None = None) -> Response:
+        sc = sc or scenario(None, None, None)
         st = dict((f.id, s) for f, s in t.stress(sc["block"], sc["duration"], True, firms=found))
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["id", "name", "country", "vat", "tax_code", "segments", "categories", "awards_since_2024",
                     "awarded_value_eur", "public_backlog_eur", "revenue_eur", "committed_12m_eur", "saturation_now",
-                    "saturation_12m", "capacity_status", "control_country", "parent", "china_6m_worst_output",
+                    "saturation_12m", "capacity_status", "control_country", "parent",
+                    f"worst_output_{'_'.join(sorted(sc['block']))}_{sc['duration']}m",
                     "binding_input", "exposure_source", "sources"] + list((extra or {}).get("cols", [])))
         for f in found:
             d, s, c = demand_stats(t, f), st.get(f.id), f.capacity
@@ -214,6 +217,7 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         inputs.sort(key=lambda x: -x["lost"])
         page = max(1, page)
         undeliverable = sum(s.unmet_due_to_shock_eur or 0 for _, s in hit)
+        brief = scenario_brief(res, hit, sc)
         qs = urlencode([("block", b) for b in sorted(sc["block"])] + [
             ("duration", sc["duration"]), ("lookthrough", "1" if sc["lookthrough"] else "0"),
             ("segment", segment), ("country", country), ("specialist", specialist), ("list", list_id)])
@@ -222,7 +226,42 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
             "hit_n": len(hit), "bands": bands, "binding": sorted(binding.items(), key=lambda x: -x[1]),
             "inputs": inputs, "segment": segment, "country": country, "specialist": specialist, "lst": lst,
             "page": page, "pages": max(1, (len(hit) - 1) // PAGE + 1), "qs": qs, "undeliverable": undeliverable,
-            "with_cap": sum(1 for _, s in hit if s.unmet_due_to_shock_eur is not None)})
+            "with_cap": sum(1 for _, s in hit if s.unmet_due_to_shock_eur is not None), "brief": brief})
+
+    def scenario_brief(res, hit, sc) -> dict:
+        """The numbers behind the headline: what binds, which segments, who slips most, how solid it is."""
+        import statistics
+        segs = []
+        for seg in ("military_electronics", "military_vehicles", "naval", "aerospace", "weapons_ammunition",
+                    "mro_military", "electronics_telecom", "computing", "instruments_optics", "machinery"):
+            pool = [(f, s_) for f, s_ in res if seg in f.segments]
+            if not pool:
+                continue
+            h = [s_ for _, s_ in pool if s_.worst_output < 0.999]
+            segs.append({"seg": seg, "n": len(pool), "hit": len(h),
+                         "median": statistics.median([s_.worst_output for s_ in h]) if h else 1.0,
+                         "months": statistics.median([s_.months_impaired for s_ in h]) if h else 0})
+        segs.sort(key=lambda x: (-(x["hit"] / x["n"]), x["median"]))
+        binding = defaultdict(int)
+        for _, s_ in hit:
+            binding[s_.binding_input] += 1
+        slip = sorted([(f, s_) for f, s_ in hit if s_.unmet_due_to_shock_eur], key=lambda x: -x[1].unmet_due_to_shock_eur)
+        reviewed = [(f, s_) for f, s_ in res if f.report]
+        inferred = sum(1 for f, _ in hit if f.exposure_source == "inferred")
+        worst = [s_.worst_output for _, s_ in hit]
+        spread = (max(worst) - min(worst)) if worst else 0
+        used = {e.category for f, _ in res for e in f.exposures}
+        top_used = None
+        for c in t.cats.values():
+            if c.id in used:
+                lost = sum(v for k, v in (c.lookthrough if sc["lookthrough"] else c.direct).items() if k in sc["block"])
+                if top_used is None or lost > top_used[1]:
+                    top_used = (c, lost)
+        return {"top_used": top_used, "segs": segs, "binding": sorted(binding.items(), key=lambda x: -x[1])[:4], "slip": slip[:8],
+                "reviewed": sorted(reviewed, key=lambda x: x[1].worst_output), "inferred": inferred,
+                "inferred_pct": inferred / len(hit) if hit else 0, "uniform": bool(hit) and spread < 0.15,
+                "spread": spread, "months_median": statistics.median([s_.months_impaired for _, s_ in hit]) if hit else 0,
+                "worst_median": statistics.median(worst) if worst else 1.0}
 
     # ---------------------------------------------------------------- supplier lists
     def lists_page(request: Request, error: str = "", status: int = 200):

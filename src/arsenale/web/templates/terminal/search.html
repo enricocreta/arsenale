@@ -31,6 +31,12 @@
       <option value="eligible" {% if fl.control == 'eligible' %}selected{% endif %}>Not controlled from outside EU/EEA</option>
       <option value="foreign" {% if fl.control == 'foreign' %}selected{% endif %}>Foreign parent or owner</option></select></label>
   <label class="check"><input type="checkbox" name="specialist" value="1" {% if fl.specialist == '1' %}checked{% endif %}> Defence specialists</label>
+  <span class="f-scn">
+    <label><span class="sr">Shock</span><select name="block" title="Country whose exports stop, for the last column">
+      {% for code, label in picker %}<option value="{{ code }}" {% if code in sc.block %}selected{% endif %}>If {{ label }} stops</option>{% endfor %}</select></label>
+    <label><span class="sr">Duration</span><select name="duration">
+      {% for m in [3, 6, 9, 12] %}<option value="{{ m }}" {% if m == sc.duration %}selected{% endif %}>for {{ m }} months</option>{% endfor %}</select></label>
+  </span>
   <button class="btn btn-primary" type="submit">Search</button>
   {% if qs %}<a class="link-btn" href="/terminal">Clear</a>{% endif %}
 </form>
@@ -45,6 +51,7 @@
 
 {% if rows %}
 {{ firm_table(rows, sc) }}
+<p class="muted small">* Estimate: inputs inferred from what the firm sells. For several countries at once, use the <a href="/terminal/stress?{% for b in sc.block %}block={{ b }}&{% endfor %}duration={{ sc.duration }}">stress test</a>.</p>
 {{ pager(page, pages, '/terminal', qs) }}
 {% else %}
 <p class="muted">No firm matches. Loosen a filter.</p>

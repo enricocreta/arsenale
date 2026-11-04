@@ -26,6 +26,34 @@
   {% if lst %}<span class="tag tag-public">List: {{ lst.name }}</span> <a class="link-btn" href="/terminal/stress?{{ qs|replace('list=' ~ lst.id, '') }}">All firms</a>{% endif %}
 </form>
 
+{% set b = brief %}
+{% if hit_n %}
+<section class="brief" aria-labelledby="brief-h">
+  <div>
+    <h2 id="brief-h">Scenario brief</h2>
+    <ol class="findings">
+      <li><strong>{{ "{:,}".format(hit_n) }} of {{ "{:,}".format(res_n) }} firms lose output</strong> ({{ ((hit_n / res_n) * 100)|round|int }}%). The typical hit firm falls to {{ (b.worst_median * 100)|round|int }}% of normal output at its worst month and stays impaired for {{ b.months_median|round|int }} month{{ 's' if b.months_median != 1 }}{% if sc.duration > b.months_median %}: stock covers the first months, alternative suppliers ramp up before the block ends{% endif %}.</li>
+      {% if b.binding %}<li><strong>What stops them:</strong>
+        {% for k, n in b.binding %}{{ k }} ({{ "{:,}".format(n) }} firm{{ 's' if n != 1 }}){% if not loop.last %}, {% endif %}{% endfor %}.
+        {% if b.top_used %}Among the inputs these firms use, the most exposed is {{ b.top_used[0].label|lower }}: {{ (b.top_used[1] * 100)|round|int }}% of Italy's supply{% if sc.lookthrough %}, traced to origin,{% endif %} comes from the blocked countries.{% endif %}</li>{% endif %}
+      {% set segs_hit = b.segs|selectattr('hit')|list %}
+      {% if segs_hit %}<li><strong>Segments most exposed:</strong>
+        {% for x in segs_hit[:3] %}{{ segment_labels.get(x.seg, x.seg)|lower }} ({{ x.hit }} of {{ x.n }} firms, typically down to {{ (x.median * 100)|round|int }}%){% if not loop.last %}; {% endif %}{% endfor %}.</li>{% endif %}
+      {% if undeliverable %}<li><strong>{{ undeliverable|short }} of committed demand slips</strong> across the {{ with_cap }} hit firms with capacity data{% if b.slip %}, led by {% for f, s_ in b.slip[:3] %}<a href="/terminal/firms/{{ f.id }}">{{ f.name }}</a> ({{ s_.unmet_due_to_shock_eur|short }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}. Firms without filed accounts are not in this figure, so it is a floor.</li>{% endif %}
+      {% set rv = b.reviewed|selectattr('1.worst_output', 'lt', 0.999)|list %}
+      {% if b.reviewed %}<li><strong>Firms whose annual report we have read:</strong>
+        {% for f, s_ in b.reviewed %}<a href="/terminal/firms/{{ f.id }}">{{ f.name }}</a> {{ (s_.worst_output * 100)|round|int }}%{% if f.report_verdict in ('full', 'at_limit') and s_.worst_output < 0.999 %} (already {{ report_labels[f.report_verdict]|lower }}: no slack to absorb it){% elif f.report_verdict == 'room' and s_.worst_output < 0.999 %} (has room, but the input is the limit, not capacity){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}.</li>{% endif %}
+    </ol>
+  </div>
+  <div>
+    <h2>How solid this is</h2>
+    <p class="caveat">{{ (b.inferred_pct * 100)|round|int }}% of the hit firms are scored on <strong>inferred inputs</strong>: what they need is guessed from what they sell, not read from their bill of materials.
+    {% if b.uniform %} That is why results cluster: worst-month output spans only {{ (b.spread * 100)|round|int }} points across {{ "{:,}".format(hit_n) }} firms. Treat the ranking between them as weak.{% endif %}</p>
+    <p class="small muted">Origin shares are real (Eurostat Comext {{ (terminal_cats.values()|list)[0].year }}). Replacement time, the share an alternative can cover and stock cover per input are assumptions until buyers calibrate them. A firm's own supplier list or bill of materials replaces the inferred profile.</p>
+  </div>
+</section>
+{% endif %}
+
 <div class="grid-2 grid-stress">
   <section class="card">
     <h2>Worst-month output</h2>

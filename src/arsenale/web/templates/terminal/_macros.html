@@ -36,7 +36,7 @@
     <th class="num" title="Value still to deliver on Italian public contracts (ANAC)">Public backlog</th>
     <th title="What the latest annual report says about capacity, with the quote on hover">Annual report</th>
     <th title="Committed demand over capacity, now (bar) and in 12 months (tick)">Capacity</th>
-    <th title="{{ sc.label }}. Inputs inferred from what the firm sells unless marked profiled.">If {{ sc.label|replace(' stops shipping for ', ' stops for ') }}</th>
+    <th title="{{ sc.label }}. * = estimate from inferred inputs.">If {{ sc.label|replace(' shipping for ', ' for ') }}</th>
   </tr></thead>
   <tbody>
   {% for r in rows %}{% set f = r.f %}{% set c = f.capacity %}{% set s = r.s %}
@@ -51,7 +51,7 @@
       <td class="stress-cell">
         {% if s %}
           {{ charts.spark(s.output) }}
-          {% if s.worst_output < 0.999 %}<span class="worst" data-tip="Worst month {{ s.worst_month }}: output {{ (s.worst_output * 100)|round|int }}%. Binding input: {{ s.binding_input }}{% if f.exposure_source == 'inferred' %} (inputs inferred){% endif %}" tabindex="0">{{ (s.worst_output * 100)|round|int }}%</span>
+          {% if s.worst_output < 0.999 %}<span class="worst{% if f.exposure_source == 'inferred' %} inferred{% endif %}" data-tip="Worst month {{ s.worst_month }}: output {{ (s.worst_output * 100)|round|int }}%. Binding input: {{ s.binding_input }}.{% if f.exposure_source == 'inferred' %} Estimate: inputs inferred from what the firm sells, not its own bill of materials.{% endif %}" tabindex="0">{{ (s.worst_output * 100)|round|int }}%{% if f.exposure_source == 'inferred' %}*{% endif %}</span>
           {% else %}<span class="muted small">unaffected</span>{% endif %}
         {% else %}<span class="muted small">no input profile</span>{% endif %}
       </td>
