@@ -36,7 +36,10 @@ TESSDATA = os.environ.get("TESSDATA_PREFIX")
 
 NEG = re.compile(r"\b(non (sarà|è stato|è|sono stati|si è reso) (necessari\w*|fatto ricorso)|senza (il )?ricorso|"
                  r"nessun ricorso|non ha fatto ricorso|non si è fatto ricorso|non (si è )?usufruito|"
-                 r"non ha avuto (alcuna )?necessità|non (è|sono) stat\w+ utilizzat|nessuna necessità)", re.I)
+                 r"non ha avuto (alcuna )?necessità|non (è|sono) stat\w+ utilizzat|nessuna necessità|"
+                 # any "non" up to 8 words before the instrument: "non ha fatto utilizzo dello strumento della
+                 # Cassa Integrazione" (Baykar Piaggio 2025) was read as short-time work
+                 r"\bnon\b(?:\W+\w+){0,8}?\W+(cassa integrazione|contratt\w* di solidariet))", re.I)
 TOC = re.compile(r"\.{5,}|…{2,}")      # table-of-contents lines
 PRODUCTION = re.compile(r"stabiliment|line[ae]|reparti?\b|produzion|impiant|officin|sito produttivo", re.I)
 ORDERS = re.compile(r"ordin|commess|contratt|acquisizion", re.I)

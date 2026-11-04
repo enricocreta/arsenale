@@ -220,6 +220,8 @@ class Terminal:
                     f.signals.revenue_eur = v      # long contracts: production value measures activity
                 if v and r["signal"] == "order_horizon" and not f.signals.reported_backlog_eur:
                     f.signals.reported_backlog_eur = v
+                if r["signal"] == "controlled_by" and r.get("country") and not f.parent_country:
+                    f.parent_name, f.parent_country = r["finding"].replace("Owned by ", "").split(" (")[0], r["country"]
             f.capacity = capacity(f.signals, f.backlog, self.as_of, self.params)
             f.capacity.filing_status = {"full": "full", "at_limit": "full", "room": "room",
                                         "room_coming": "expanding"}.get(f.report_verdict, "")

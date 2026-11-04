@@ -27,6 +27,7 @@ def hits(sentence):
 
 
 @pytest.mark.parametrize("text,expected", [
+    ("Nel corso dell'esercizio la Società non ha fatto utilizzo dello strumento della Cassa Integrazione.", []),
     ("Nel primo semestre si è fatto ricorso al Contratto di Solidarietà.", ["short_time_work"]),
     ("Non sarà necessario il ricorso alla Cassa Integrazione Ordinaria.", []),
     ("Durante il 2025, la Società non ha avuto alcuna necessità di ricorrere agli ammortizzatori sociali.", []),
