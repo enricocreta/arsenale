@@ -19,6 +19,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -219,7 +220,8 @@ class Terminal:
         for r in registry:
             tc = (r.get("tax_code") or "").zfill(11) if r.get("tax_code") else ""
             f = Firm(
-                id=r["id"], name=r["name"], country=r["country"], vat=r.get("vat", ""), tax_code=tc,
+                id=r["id"], name=re.sub(r"^[A-Z]{2}_(?=\S)", "", r["name"]),   # TED lot prefix "DE_B & T AG"
+                country=r["country"], vat=r.get("vat", ""), tax_code=tc,
                 role=r.get("role", "unverified"), categories=_split(r.get("categories")),
                 segments=_split(r.get("segments")), size=r.get("size", ""), sources=_split(r.get("sources")),
                 evidence=r.get("evidence", ""), lei=r.get("lei", ""), parent_name=r.get("parent_name", ""),
