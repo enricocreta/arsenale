@@ -154,7 +154,7 @@
     <li><span>Revenue {{ f.signals.revenue_year or '' }}</span><b>{{ cap.revenue_eur|short }}</b></li>
     <li><span>Capacity now = revenue / {{ (params.utilization * 100)|round|int }}% utilisation</span><b>{{ cap.capacity_now_eur|short }}</b></li>
     <li><span>Committed demand, next 12 months{% if cap.demand_source == 'reported_backlog' %}: reported backlog × {{ (cap.burn_rate * 100)|round|int }}% ({{ 'public delivery schedule' if cap.burn_source == 'public_schedule' else '1 / ' ~ params.reported_horizon ~ ' years' }}){% else %}: public contracts due (floor){% endif %}</span><b>{{ cap.committed_12m_eur|short }}</b></li>
-    <li class="calc-total"><span>Saturation now</span><b>{{ (cap.saturation * 100)|round|int }}% · spare {{ cap.spare_eur|short }}</b></li>
+    <li class="calc-total"><span>Saturation now</span><b>{{ (cap.saturation * 100)|round|int }}% · {% if cap.spare_eur >= 0 %}spare {{ cap.spare_eur|short }}{% else %}short by {{ (-cap.spare_eur)|short }}{% endif %}</b></li>
     <li><span>+ Growth capex × asset turnover</span><b>{{ cap.capex_add_eur|short }}</b></li>
     <li><span>+ Hiring ramp</span><b>{{ cap.hire_add_eur|short }}</b></li>
     <li><span>+ Announced capacity within 12 months</span><b>{{ cap.plant_add_eur|short }}</b></li>
