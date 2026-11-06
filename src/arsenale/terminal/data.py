@@ -372,6 +372,11 @@ class Terminal:
         from .invest import capex_medians
         return capex_medians(self.firms)
 
+    @cached_property
+    def operating_names(self) -> frozenset[str]:
+        from .invest import _norm
+        return frozenset(_norm(f.name) for f in self.firms if f.signals.revenue_eur)
+
     def investor(self, f: Firm, eligible: frozenset[str]) -> dict:
         cache = self.__dict__.setdefault("_inv_cache", {})
         if f.id not in cache:

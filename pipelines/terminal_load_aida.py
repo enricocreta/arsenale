@@ -88,6 +88,17 @@ def first(*idx: int | None) -> int | None:
     return next((i for i in idx if i is not None), None)
 
 
+def holders(names: str, types: str, ccs: str, pcts: str, keep: int = 10) -> list[tuple[str, str, str, str]]:
+    """Shareholders, one per line in the cell (newer exports) or one per continuation row (older ones)."""
+    if not names or names.lower().startswith("there is no"):
+        return []
+    cols = [x.split("\n") for x in (names, types, ccs, pcts)]
+    n = len(cols[0])
+    cols = [c + [""] * (n - len(c)) for c in cols]
+    clean = lambda v: "" if v.strip() in MISSING or v.strip() == "NG" else v.strip()  # noqa: E731
+    return [tuple(clean(c[i]) for c in cols) for i in range(n) if clean(cols[0][i])][:keep]
+
+
 def columns(h: list[str]) -> dict[str, int | None]:
     tangible = r"immobilizzazioni materiali"
     not_flow = r"investimenti|disinvestimenti|destinate alla vendita|ammortament"
@@ -123,8 +134,8 @@ def read_export(path: str) -> tuple[list[dict], dict]:
         cf = text(g("cf"))
         holder = text(g("sh"))
         if not cf:
-            if out and holder and not text(g("name")):          # continuation row: one more shareholder
-                out[-1]["_sh"].append((holder, text(g("sh_type")), text(g("sh_cc")), text(g("sh_pct"))))
+            if out and holder and not text(g("name")):          # continuation row: more shareholders
+                out[-1]["_sh"] += holders(holder, text(g("sh_type")), text(g("sh_cc")), text(g("sh_pct")))
             continue
         close = excel_date(g("close"))
         capex = num(g("capex"), k(c["capex"]))
@@ -141,7 +152,7 @@ def read_export(path: str) -> tuple[list[dict], dict]:
             "ateco": text(g("ateco")), "guo_name": text(g("guo")), "guo_country": text(g("guo_cc")),
             "guo_type": text(g("guo_type")), "description": text(g("desc"))[:600],
             "source_notes": f"AIDA {date.today():%Y-%m}",
-            "_sh": [(holder, text(g("sh_type")), text(g("sh_cc")), text(g("sh_pct")))] if holder else [],
+            "_sh": holders(holder, text(g("sh_type")), text(g("sh_cc")), text(g("sh_pct"))),
         }
         out.append(row)
     for row in out:

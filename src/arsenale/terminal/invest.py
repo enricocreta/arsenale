@@ -53,8 +53,11 @@ def _f(v) -> float | None:
 
 
 # ---------------------------------------------------------------- ownership
-def ownership(f) -> tuple[str, str, str]:
-    """(kind, owner name, owner country). AIDA's Global Ultimate Owner first, GLEIF's parent as fallback."""
+def ownership(f, operating: frozenset[str] = frozenset()) -> tuple[str, str, str]:
+    """(kind, owner name, owner country). AIDA's Global Ultimate Owner first, GLEIF's parent as fallback.
+
+    `operating` holds the normalised names of firms with filed revenue: a company owner that is not one of
+    them, and not a fund or the state, is taken as a private holding (FINAMM RE S.R.L. above Tironi)."""
     fin = f.fin or {}
     name = (fin.get("guo_name") or "").strip()
     cc = (fin.get("guo_country") or "").strip().upper()
@@ -73,12 +76,16 @@ def ownership(f) -> tuple[str, str, str]:
     if typ:
         if re.search(r"individu|famigl|person|dipendent|manager", typ):
             kind = "family"
-        elif re.search(r"private equity|venture|hedge|fondo|fund|trust|nominee", typ):
+        elif re.search(r"propriet. stessa|self", typ):
+            kind = "no_control"
+        elif re.search(r"private equity|venture|hedge|fond[oi]|fund|trust|nominee|fiduciar", typ):
             kind = "fund"
         elif re.search(r"pubblic|stato|govern|autorit", typ):
             kind = "state"
         elif _norm(name) == _norm(f.name):
             kind = "no_control"
+        elif _HOLDING.search(name) or "finanziaria" in typ or (operating and _norm(name) not in operating):
+            kind = "holding"
         else:
             kind = "corporate"
     elif _STATE.search(name):
@@ -89,7 +96,7 @@ def ownership(f) -> tuple[str, str, str]:
         kind = "fund"
     elif _norm(name) == _norm(f.name) or _norm(name)[:12] == _norm(f.name)[:12]:
         kind = "no_control"
-    elif _HOLDING.search(name):
+    elif _HOLDING.search(name) or (operating and _norm(name) not in operating):
         kind = "holding"
     else:
         kind = "corporate"
@@ -154,18 +161,22 @@ def momentum(awards: list, as_of: date) -> dict:
 # ---------------------------------------------------------------- financials
 def financials(f) -> dict:
     fin, s = f.fin or {}, f.signals
-    rev, r1, r2 = s.revenue_eur, _f(fin.get("revenue_y1_eur")), _f(fin.get("revenue_y2_eur"))
+    # growth and margin on the filed revenue series; s.revenue_eur may be production value from the annual
+    # report (long contracts book work in progress, not revenue), which would inflate both
+    rev = s.revenue_eur
+    filed = _f(fin.get("revenue_eur")) or rev
+    r1, r2 = _f(fin.get("revenue_y1_eur")), _f(fin.get("revenue_y2_eur"))
     growth = None
-    if rev and r2 and r2 > 0:
-        growth, gyears = (rev / r2) ** 0.5 - 1, 2
-    elif rev and r1 and r1 > 0:
-        growth, gyears = rev / r1 - 1, 1
+    if filed and r2 and r2 >= 1e6:
+        growth, gyears = (filed / r2) ** 0.5 - 1, 2
+    elif filed and r1 and r1 >= 1e6:
+        growth, gyears = filed / r1 - 1, 1
     ebitda = _f(fin.get("ebitda_eur"))
     nd = _f(fin.get("net_debt_eur"))
     h, h1 = s.headcount, _f(fin.get("headcount_y1"))
     return {
         "revenue": rev, "year": s.revenue_year, "growth": growth, "growth_years": gyears if growth is not None else 0,
-        "ebitda": ebitda, "margin": ebitda / rev if ebitda is not None and rev else None,
+        "ebitda": ebitda, "margin": ebitda / filed if ebitda is not None and filed else None,
         "net_debt": nd, "leverage": nd / ebitda if nd is not None and ebitda and ebitda > 0 else None,
         "equity": _f(fin.get("equity_eur")), "headcount": h,
         "headcount_growth": h / h1 - 1 if h and h1 else None,
@@ -289,7 +300,7 @@ def profile(t, f, eligible: frozenset[str]) -> dict:
     aw = t.awards_of(f.id)
     cust = customers(aw)
     mom = momentum(aw, t.as_of)
-    kind, owner, owner_cc = ownership(f)
+    kind, owner, owner_cc = ownership(f, t.operating_names)
     need = capital_need(f, fin, mom, t.capex_medians)
     rev = fin["revenue"]
     fit = (kind in FIT_OWNERS and rev is not None and FIT_SIZE[0] <= rev <= FIT_SIZE[1]
