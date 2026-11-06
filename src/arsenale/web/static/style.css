@@ -262,3 +262,32 @@ h2 .tag { vertical-align: middle; margin-left: 8px; }
 .brief .findings { margin: 0; padding-left: 18px; }
 .brief .findings li { margin-bottom: 10px; max-width: 70ch; }
 .caveat { border-left: 3px solid var(--warn); padding: 8px 12px; background: var(--warn-tint); border-radius: 0 6px 6px 0; }
+
+/* ---------------------------------------------------------------- investor view */
+.tag-own-family, .tag-own-holding { background: var(--ok-tint); color: var(--ok); }
+.tag-own-fund { background: var(--accent-tint); color: var(--accent); }
+.tag-own-foreign { background: var(--warn-tint); color: var(--warn); }
+.tag-own-state, .tag-own-corporate, .tag-own-no_control { background: var(--track); color: var(--ink); font-weight: 500; }
+.tag-own-unknown { background: transparent; color: var(--muted); border: 1px dashed var(--rule); }
+.tag-need-high { background: var(--blue); color: #fff; }
+.tag-need-medium { background: var(--accent-tint); color: var(--accent); }
+.tag-need-low { background: var(--track); color: var(--ink); font-weight: 500; }
+.tag-need-thin { background: transparent; color: var(--muted); border: 1px dashed var(--rule); }
+@media (prefers-color-scheme: dark) { .tag-need-high { color: #12171c; } }
+.sub.fit { color: var(--ok); font-weight: 600; }
+.inv-card { margin-top: 24px; }
+.inv-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.inv-head h2 { margin: 0; }
+.inv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
+@media (max-width: 860px) { .inv-grid { grid-template-columns: 1fr; } }
+.inv-grid h3 { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+.reasons { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.reasons li { padding: 4px 0; border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: 28px 1fr; }
+.reasons li b { font-variant-numeric: tabular-nums; }
+.reasons .pos b { color: var(--ok); } .reasons .neg b { color: var(--bad); }
+.share { display: inline-block; width: 48px; height: 6px; background: var(--track); border-radius: 3px; position: relative; vertical-align: middle; margin-right: 6px; }
+.share b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
+.kv li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); }
+.inv-risks { margin-top: 12px; border-left: 3px solid var(--warn); padding: 2px 12px; background: var(--warn-tint); border-radius: 0 6px 6px 0; }
+.inv-risks h3 { margin: 8px 0 4px; }
+.inv-risks ul { margin: 0 0 8px; padding-left: 18px; }

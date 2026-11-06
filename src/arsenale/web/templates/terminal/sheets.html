@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Arsenale tear sheet</title>
+<link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/sheet.css">
+</head>
+<body class="sheets">
+<div class="sheet-bar no-print">
+  <a class="link-btn" href="{{ back }}">← Back</a>
+  <span class="muted small">{{ sheets|length }} page{{ 's' if sheets|length != 1 }} · A4 · Choose "Save as PDF" as the printer</span>
+  <button class="btn btn-primary" type="button" onclick="window.print()">Save as PDF</button>
+</div>
+{% from "terminal/_macros.html" import owner_tag, need_tag, status_tag %}
+{% for x in sheets %}{% set f = x.f %}{% set p = x.p %}{% set fin = p.fin %}{% set s = x.s %}
+{% set book = f.signals.reported_backlog_eur or (f.backlog.backlog_eur if f.backlog else 0) %}
+<article class="sheet">
+  <header class="sh-top">
+    <span class="sh-brand">ARSENALE</span>
+    <span class="muted">Company tear sheet · {{ as_of.strftime('%d %b %Y') }}</span>
+  </header>
+  <div class="sh-title">
+    <div>
+      <h1>{{ f.name }}</h1>
+      <p class="muted">{{ fin.province ~ ', ' if fin.province }}{{ f.country }}{% if f.tax_code %} · CF {{ f.tax_code }}{% endif %}{% if fin.ateco %} · ATECO {{ fin.ateco }}{% endif %}
+        · {% for sg in f.segments[:3] %}{{ segment_labels.get(sg, sg) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    </div>
+    <div class="sh-own">{{ owner_tag(p) }}{% if p.owner %}<span class="small">{{ p.owner }}{% if p.owner_cc and p.owner_cc != f.country %} ({{ p.owner_cc }}){% endif %}</span>{% endif %}
+      {% if p.fit %}<span class="tag tag-eligible">Fits a minority investor</span>{% endif %}</div>
+  </div>
+
+  <dl class="sh-kpis">
+    <div><dt>Revenue {{ fin.year or '' }}</dt><dd>{{ fin.revenue|short if fin.revenue else '–' }}</dd>
+      <dd class="sub">{% if fin.growth is not none %}{{ '%+.0f'|format(fin.growth * 100) }}% a year{% elif fin.headcount %}{{ fin.headcount|int }} employees{% else %}&nbsp;{% endif %}</dd></div>
+    <div><dt>EBITDA margin</dt><dd>{{ '%.1f'|format(fin.margin * 100) ~ '%' if fin.margin is not none else '–' }}</dd>
+      <dd class="sub">{% if fin.leverage is not none %}net debt {{ '%.1f'|format(fin.leverage) }}× EBITDA{% else %}&nbsp;{% endif %}</dd></div>
+    <div><dt>Order book</dt><dd>{% if book and fin.revenue and book / fin.revenue >= 0.05 %}{% if not f.signals.reported_backlog_eur %}≥ {% endif %}{{ '%.1f'|format(book / fin.revenue) }} yrs{% elif book %}{{ book|short }}{% else %}–{% endif %}</dd>
+      <dd class="sub">{{ 'reported' if f.signals.reported_backlog_eur else 'public contracts only' if book else '&nbsp;'|safe }}</dd></div>
+    <div><dt>Capacity</dt><dd class="sh-tag">{{ status_tag(f.capacity) }}</dd>
+      <dd class="sub">{% if f.report %}{{ f.report[0].document }}{% if f.report[0].year|string not in f.report[0].document %} {{ f.report[0].year }}{% endif %}{% elif f.capacity and f.capacity.saturation is not none %}{% if f.capacity.is_floor %}≥ {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% committed{% else %}&nbsp;{% endif %}</dd></div>
+    <div><dt>Public awards 12m</dt><dd>{{ p.mom.n_12m }}</dd>
+      <dd class="sub">{% if p.mom.ratio is not none %}{{ '%.1f'|format(p.mom.ratio) }}× the year before{% else %}{{ p.mom.value_12m|short if p.mom.value_12m else '&nbsp;'|safe }}{% endif %}</dd></div>
+    <div><dt>Capital need</dt><dd class="sh-tag">{{ need_tag(p.need) }}</dd><dd class="sub">score {{ p.need.score }}, {{ p.need.evidence }} signal{{ 's' if p.need.evidence != 1 }}</dd></div>
+  </dl>
+
+  <div class="sh-cols">
+    <div>
+      <h2>Why it may need capital</h2>
+      {% if p.need.reasons %}<ul class="reasons">{% for pts, why in p.need.reasons %}<li class="{{ 'pos' if pts > 0 else 'neg' if pts < 0 else '' }}"><b>{{ '+' if pts > 0 else '' }}{{ pts }}</b> {{ why }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No signal either way on file.</p>{% endif %}
+
+      <h2>What it sells</h2>
+      {% if fin.description %}<p class="sh-desc">{{ fin.description[:320] }}{% if fin.description|length > 320 %}…{% endif %}</p>{% endif %}
+      {% if x.contracts %}<ul class="sh-list">{% for c in x.contracts %}<li>{{ (c.oggetto_lotto or 'Tender ' ~ c.cig)[:90] }} <span class="muted">· {{ (c.backlog_eur|float)|short }} to deliver</span></li>{% endfor %}</ul>
+      {% elif not fin.description %}<p class="muted">Segments from public contract codes: {{ f.segments|map('replace', '_', ' ')|join(', ') or 'none' }}.</p>{% endif %}
+
+      <h2>Who pays</h2>
+      {% if p.cust.groups %}
+      <ul class="plain sh-pay">{% for g, sh in p.cust.groups[:4] %}<li><span class="share"><b style="width:{{ (sh * 100)|round(1) }}%"></b></span>{{ g }} <strong>{{ (sh * 100)|round|int }}%</strong></li>{% endfor %}</ul>
+      <p class="muted sh-note">{{ p.cust.n }} public awards since 2024, by {{ p.cust.metric }}; {{ p.cust.n_buyers }} buying offices. Largest: {% for b, n in x.buyers[:3] %}{{ b|title }} ({{ n }}){% if not loop.last %}; {% endif %}{% endfor %}.</p>
+      {% else %}<p class="muted">No public awards since 2024{% if f.aida_only %}: sells to primes or abroad{% endif %}.</p>{% endif %}
+    </div>
+    <div>
+      <h2>Demand from public buyers</h2>
+      {% if x.d.n %}<figure class="sh-chart">{{ charts.bars(x.q[0], height=150, label='Awards by quarter', fmt=charts.count_fmt if x.q[1] == 'count' else charts.eur_short) }}</figure>
+      <p class="muted sh-note">{{ 'Award count' if x.q[1] == 'count' else 'Award value' }} by quarter, TED and ANAC. {{ x.d.n }} awards since 2024{% if x.d.value %}, {{ x.d.value|short }}{% endif %}.</p>
+      {% else %}<p class="muted">None on file.</p>{% endif %}
+
+      <h2>Capacity</h2>
+      {% if f.report %}<p>{{ f.report[0].finding }}</p>{% if f.report[0].quote %}<blockquote lang="it">“{{ f.report[0].quote[:220] }}”</blockquote><p class="muted sh-note">{{ f.report[0].document }}{% if f.report[0].year|string not in f.report[0].document %} {{ f.report[0].year }}{% endif %}{% if f.report[0].page %}, p. {{ f.report[0].page }}{% endif %}</p>{% endif %}
+      {% elif f.capacity and f.capacity.saturation is not none %}<p>{% if f.capacity.is_floor %}At least {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% of estimated capacity committed for the next 12 months{% if f.capacity.is_floor %}, from public contracts alone{% endif %}.</p>
+      {% else %}<p class="muted">No capacity estimate: needs revenue and an order book.</p>{% endif %}
+
+      <h2>If China stops shipping for 6 months</h2>
+      {% if s %}<p>{% if s.worst_output < 0.999 %}Output falls to <strong>{{ (s.worst_output * 100)|round|int }}%</strong> at worst (month {{ s.worst_month }}), limited for {{ s.months_impaired }} months. Binding input: {{ s.binding_input|lower }}.{% else %}Output holds: stock and other sources cover the gap.{% endif %}</p>
+      {% if f.exposure_source == 'inferred' %}<p class="muted sh-note">Estimate: inputs inferred from what it sells, not its bill of materials.</p>{% endif %}
+      {% else %}<p class="muted">No tracked input maps to what it sells.</p>{% endif %}
+
+      {% if p.risks %}<div class="inv-risks"><h2>Risks to check</h2><ul>{% for r in p.risks %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
+    </div>
+  </div>
+
+  <footer class="sh-foot">
+    Sources: AIDA filed accounts{% if fin.year %} ({{ fin.year }}){% endif %}, ANAC and TED contract awards, GLEIF{% if f.report %}, {{ f.report[0].document|lower }}{% endif %}, Eurostat Comext. Public contracts miss orders from primes and exports: demand figures are a floor. Capital need adds the signals listed; it is a screen, not a valuation. Arsenale · /terminal/firms/{{ f.id }}
+  </footer>
+</article>
+{% endfor %}
+<script src="/static/tips.js" defer></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "terminal/_macros.html" import subnav, status_tag, scenario_form, firm_cell, segs %}
+{% from "terminal/_macros.html" import subnav, status_tag, scenario_form, firm_cell, segs, owner_tag, need_tag %}
 {% block title %}{{ f.name }}{% endblock %}
 {% block main %}
 {{ subnav('') }}
@@ -13,12 +13,15 @@
       {% if f.tax_code and not f.vat.endswith(f.tax_code) %} · tax code {{ f.tax_code }}{% endif %}
       {% if f.lei %} · LEI <a href="https://search.gleif.org/#/record/{{ f.lei }}" rel="noopener">{{ f.lei }}</a>{% endif %}
       {% if f.size %} · {{ f.size }} firm (as declared in TED){% endif %}
+      {% if inv.fin.province %} · {{ inv.fin.province }}{% endif %}
     </p>
     <p class="tags">
       {% if f.defence_specialist %}<span class="tag tag-quiet">Defence specialist</span>{% endif %}
       {% for s in f.segments %}<span class="tag tag-quiet tag-light">{{ segment_labels.get(s, s) }}</span>{% endfor %}
+      {% if f.aida_only %}<span class="tag tag-review" data-tip="{{ f.evidence }}" tabindex="0">Not in public tenders</span>{% endif %}
     </p>
   </div>
+  <div class="actions"><a class="btn" href="/terminal/firms/{{ f.id }}/sheet">Tear sheet</a></div>
 </section>
 
 {% if not f.control_country and f.parent_exception == 'NON_PUBLIC' %}
@@ -47,6 +50,42 @@
     <dd class="sub">{% if cap.saturation is not none %}{{ status_tag(cap) }}{% if cap.is_floor %} public contracts only{% elif cap.saturation_12m is not none %} {{ (cap.saturation_12m * 100)|round|int }}% in 12 months{% endif %}{% else %}needs revenue (AIDA){% endif %}</dd>
     {% endif %}</div>
 </dl>
+
+{% set p = inv %}{% set fin = p.fin %}
+<section class="inv-card card" aria-labelledby="inv-h">
+  <div class="inv-head">
+    <h2 id="inv-h">For an investor</h2>
+    <span>{{ owner_tag(p) }} {% if p.fit %}<span class="tag tag-eligible" data-tip="Family or privately held, revenue €5–300m, not controlled from outside the EU/EEA" tabindex="0">Fits a minority investor</span>{% endif %}</span>
+  </div>
+  <div class="inv-grid">
+    <div>
+      <h3>Capital need: {{ need_tag(p.need) }}</h3>
+      {% if p.need.reasons %}<ul class="reasons">{% for pts, why in p.need.reasons %}<li class="{{ 'pos' if pts > 0 else 'neg' if pts < 0 else '' }}"><b>{{ '+' if pts > 0 else '' }}{{ pts }}</b> {{ why }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted small">No signal either way on file.</p>{% endif %}
+      {% if p.need.level == 'thin' %}<p class="muted small">Fewer than two signals on file: revenue history, EBITDA and net debt from the accounts would settle it.</p>{% endif %}
+    </div>
+    <div>
+      <h3>Who pays</h3>
+      {% if p.cust.groups %}<ul class="plain small">{% for g, sh in p.cust.groups[:4] %}<li><span class="share"><b style="width:{{ (sh * 100)|round(1) }}%"></b></span> {{ g }} <strong>{{ (sh * 100)|round|int }}%</strong></li>{% endfor %}</ul>
+      <p class="muted small">Public awards since 2024 by {{ 'value' if p.cust.metric == 'value' else 'count' }}: {{ p.cust.n }} awards, {{ p.cust.n_buyers }} buying offices, {{ p.cust.countries|length }} countr{{ 'ies' if p.cust.countries|length != 1 else 'y' }}.</p>
+      {% else %}<p class="muted small">No public awards since 2024{% if f.aida_only %}: it sells to primes or abroad, not to public buyers directly{% endif %}.</p>{% endif %}
+    </div>
+    <div>
+      <h3>Numbers</h3>
+      <ul class="plain small kv">
+        <li><span>Revenue {{ fin.year or '' }}</span><b>{{ fin.revenue|short if fin.revenue else '–' }}{% if fin.growth is not none %} ({{ '%+.0f'|format(fin.growth * 100) }}%/yr){% endif %}</b></li>
+        {% if fin.margin is not none %}<li><span>EBITDA margin</span><b>{{ '%.1f'|format(fin.margin * 100) }}%</b></li>{% endif %}
+        {% if fin.leverage is not none %}<li><span>Net debt / EBITDA</span><b>{{ '%.1f'|format(fin.leverage) }}×</b></li>{% endif %}
+        {% if fin.headcount %}<li><span>Employees</span><b>{{ fin.headcount|int }}{% if fin.headcount_growth is not none %} ({{ '%+.0f'|format(fin.headcount_growth * 100) }}%){% endif %}</b></li>{% endif %}
+        <li><span>Public awards, last 12 months</span><b>{{ p.mom.n_12m }}{% if p.mom.ratio is not none %} ({{ '%.1f'|format(p.mom.ratio) }}× prior){% endif %}</b></li>
+        {% if p.book_to_bill %}<li><span data-tip="Public contract value won in 12 months divided by annual revenue. Framework agreements publish ceilings, so above 3 check the contracts." tabindex="0">Public book-to-bill</span><b>{{ '%.2f'|format(p.book_to_bill) }}{% if p.book_to_bill > 3 %} <span class="warn">check</span>{% endif %}</b></li>{% endif %}
+        {% if fin.capex_ratio is not none %}<li><span>Capex / revenue</span><b>{{ '%.1f'|format(fin.capex_ratio * 100) }}%</b></li>{% endif %}
+      </ul>
+    </div>
+  </div>
+  {% if p.risks %}<div class="inv-risks"><h3>Risks to check</h3><ul>{% for r in p.risks %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if fin.description %}<p class="small muted">{{ fin.description }}</p>{% endif %}
+</section>
 
 <section>
   <h2>Demand from defence buyers</h2>

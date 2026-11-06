@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, firm_cell, segs, pager, owner_tag, need_tag, status_tag %}
+{% block title %}Investor screen{% endblock %}
+{% block main %}
+{{ subnav('invest') }}
+<section class="intro">
+  <h1>Which defence suppliers need capital now?</h1>
+  <p class="lead">Firms with more orders than they can build, an order book of several years and little recent investment are the ones that need growth capital. Each verdict lists its reasons, from filed accounts, public contracts and annual reports.</p>
+</section>
+
+<form class="filters" action="/terminal/invest" method="get" role="search">
+  <label class="f-q"><span class="sr">Name or tax code</span><input type="search" name="q" value="{{ fl.q }}" placeholder="Name or tax code"></label>
+  <label><span class="sr">Country</span>
+    <select name="country"><option value="" {% if not fl.country %}selected{% endif %}>All countries</option>
+    {% for c, n in countries %}<option value="{{ c }}" {% if fl.country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Segment</span>
+    <select name="segment"><option value="">Any segment</option>
+    {% for k, v in segment_labels.items()|sort(attribute='1') %}<option value="{{ k }}" {% if fl.segment == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Owner</span>
+    <select name="owner"><option value="">Any owner</option>
+    {% for k, v in owner_labels.items() %}<option value="{{ k }}" {% if fl.owner == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Revenue</span>
+    <select name="size"><option value="">Any revenue</option>
+    {% for k, v in size_labels.items() %}<option value="{{ k }}" {% if fl.size == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Capital need</span>
+    <select name="need"><option value="">Any capital need</option>
+    {% for k, v in need_labels.items() %}<option value="{{ k }}" {% if fl.need == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Accounts</span>
+    <select name="accounts"><option value="">With filed accounts</option><option value="all" {% if fl.accounts == 'all' %}selected{% endif %}>Also without accounts</option></select></label>
+  <label class="check"><input type="checkbox" name="fit" value="1" {% if fl.fit == '1' %}checked{% endif %}> <span data-tip="Family or privately held, revenue €5–300m, not controlled from outside the EU/EEA" tabindex="0">Fits a minority investor</span></label>
+  <label class="check"><input type="checkbox" name="specialist" value="1" {% if fl.specialist == '1' %}checked{% endif %}> Defence specialists</label>
+  <input type="hidden" name="control" value="eligible">
+  <button class="btn btn-primary" type="submit">Screen</button>
+  {% if fl.q or fl.segment or fl.owner or fl.size or fl.need or fl.specialist or fl.fit or fl.accounts or fl.country != 'IT' %}<a class="link-btn" href="/terminal/invest">Reset</a>{% endif %}
+</form>
+
+<div class="result-head">
+  <p><strong>{{ "{:,}".format(total) }}</strong> firms · {{ counts.high or 0 }} high need · {{ counts.medium or 0 }} medium · {{ n_fit }} fit a minority investor</p>
+  <span class="actions">
+    <a class="btn" href="/terminal/invest.csv?{{ qs }}">Download CSV</a>
+    <a class="btn btn-primary" href="/terminal/invest/sheets?{{ qs }}&n=20" data-tip="One page per firm, top 20 of this screen. Print or save as PDF from the page.">Tear sheets (top 20)</a>
+  </span>
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="table table-dense tt">
+  <thead><tr>
+    <th>Firm</th><th>Owner</th>
+    <th class="num" title="Revenue, last filed year; growth per year when earlier years are loaded">Revenue</th>
+    <th class="num" title="Order book divided by revenue. ≥ means public contracts only: real book is larger">Order book</th>
+    <th>Capacity</th>
+    <th class="num" title="Capex as share of revenue; peer median by segment below">Capex</th>
+    <th class="num" title="Public awards in the last 12 months, and change on the 12 before">Awards 12m</th>
+    <th title="Largest customer group by public award value since 2024">Top customer</th>
+    <th>Capital need</th>
+  </tr></thead>
+  <tbody>
+  {% for f, p in rows %}{% set fin = p.fin %}{% set book = f.signals.reported_backlog_eur or (f.backlog.backlog_eur if f.backlog else 0) %}
+    <tr>
+      <td>{{ firm_cell(f) }}<span class="sub">{{ segs(f) }}{% if fin.province %} · {{ fin.province }}{% endif %}</span></td>
+      <td>{{ owner_tag(p) }}{% if p.fit %}<span class="sub fit">fits</span>{% endif %}</td>
+      <td class="num">{{ fin.revenue|short if fin.revenue else '–' }}{% if fin.growth is not none %}<span class="sub {{ 'ok' if fin.growth > 0.1 else '' }}">{{ '%+.0f'|format(fin.growth * 100) }}%/yr</span>{% elif fin.year %}<span class="sub">{{ fin.year }}</span>{% endif %}</td>
+      <td class="num">{% if book and fin.revenue and book / fin.revenue >= 0.05 %}{% if not f.signals.reported_backlog_eur %}≥ {% endif %}{{ '%.1f'|format(book / fin.revenue) }} yrs{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td>{{ status_tag(f.capacity) }}</td>
+      <td class="num">{% if fin.capex_ratio is not none %}{{ '%.1f'|format(fin.capex_ratio * 100) }}%{% set med = medians.get(f.segments[0]) if f.segments else none %}{% set med = med if med is not none else medians.get('*') %}{% if med %}<span class="sub">peers {{ '%.1f'|format(med * 100) }}%</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td class="num">{{ p.mom.n_12m }}{% if p.mom.ratio is not none %}<span class="sub {{ 'ok' if p.mom.ratio >= 1.5 else 'bad' if p.mom.ratio <= 0.5 else '' }}">{{ '%.1f'|format(p.mom.ratio) }}× prior</span>{% endif %}</td>
+      <td class="small">{% if p.cust.groups %}{{ p.cust.groups[0][0] }} <span class="muted">{{ (p.cust.top_share * 100)|round|int }}%</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td>{{ need_tag(p.need) }}{% if p.need.reasons %}<span class="sub">{{ p.need.reasons[0][1] }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pager(page, pages, '/terminal/invest', qs) }}
+{% else %}
+<p class="muted">No firm matches. Loosen a filter.</p>
+{% endif %}
+
+<section class="small muted">
+  <h2 class="small">How capital need is scored</h2>
+  <p>Each signal adds or subtracts points: more orders than capacity +2, order book of 2+ years +2 (1+ years +1), capex under half the segment median +1, public awards up 1.5× +1, revenue growing 15%+ a year +1, headcount up 10%+ +1, net debt 3× EBITDA or more +1; spare capacity, falling awards or falling orders −1. High is 4 or more, medium 2–3. With fewer than two signals on file the verdict is "Not enough data", whatever the points. Public contracts are a floor on demand: orders from primes and exports are not in them.</p>
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

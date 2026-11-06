@@ -3,6 +3,7 @@
   <a href="/terminal" {% if active == 'search' %}aria-current="page"{% endif %}>Find suppliers</a>
   <a href="/terminal/stress" {% if active == 'stress' %}aria-current="page"{% endif %}>Stress test</a>
   <a href="/terminal/lists" {% if active == 'lists' %}aria-current="page"{% endif %}>My suppliers</a>
+  <a href="/terminal/invest" {% if active == 'invest' %}aria-current="page"{% endif %}>Investor screen</a>
 </nav>
 {% endmacro %}
 
@@ -97,4 +98,12 @@
 {% if f.report %}{% set r = f.report[0] %}
 <span class="tag tag-rp-{{ f.report_verdict }}" data-tip="{{ r.finding }}{% if r.page %} (p. {{ r.page }}){% endif %}" tabindex="0">{{ report_labels[f.report_verdict] }}</span>
 {% else %}<span class="muted small">–</span>{% endif %}
+{% endmacro %}
+
+{% macro owner_tag(p) %}
+<span class="tag tag-own-{{ p.owner_kind }}"{% if p.owner %} data-tip="Ultimate owner: {{ p.owner }}{% if p.owner_cc %} ({{ p.owner_cc }}){% endif %}" tabindex="0"{% endif %}>{{ owner_labels[p.owner_kind] }}</span>
+{% endmacro %}
+
+{% macro need_tag(n) %}
+<span class="tag tag-need-{{ n.level }}" data-tip="{% for pts, why in n.reasons %}{{ '+' if pts > 0 else '' }}{{ pts }} {{ why }}. {% endfor %}{% if not n.reasons %}No signal either way. {% endif %}Based on {{ n.evidence }} signal{{ 's' if n.evidence != 1 }}." tabindex="0">{{ n.label }}</span>
 {% endmacro %}

@@ -5,7 +5,8 @@ Files (all in data/, all optional except the registry):
   registry/awards.csv             one row per award, for the demand timeline  build_registry.py
   terminal/backlog_IT.csv         ANAC public-contract backlog per tax code   backlog_pipeline.py
   terminal/contracts_IT.csv       the contracts behind that backlog            backlog_pipeline.py
-  terminal/signals.csv            revenue, headcount, capex (AIDA) + manual    aida_import.py
+  terminal/signals.csv            filed accounts and owners (AIDA) + manual    terminal_load_aida.py
+  terminal/aida_universe.csv      firms found in AIDA by sector, not tenders   terminal_load_aida.py --universe
   terminal/exposures.csv          critical inputs per firm, when known        by hand / client
   terminal/input_categories.csv   inputs and their replacement parameters     by hand (ASSUMPTION)
   terminal/trade_exposure.csv     origin shares of Italy's imports per input  geo_stress.py fetch
@@ -46,6 +47,14 @@ SEGMENT_INPUTS = {
     "machinery": ["electric_motors"],
     "mro_military": ["connectors", "integrated_circuits"],
 }
+# Sector codes (ATECO 2007, first 4 digits) for firms found in AIDA rather than in tenders.
+ATECO_SEGMENTS = {
+    "2540": ("weapons_ammunition",), "3040": ("military_vehicles",), "3011": ("naval",), "3012": ("naval",),
+    "3030": ("aerospace",), "3316": ("aerospace", "mro"), "3315": ("naval", "mro"), "2651": ("instruments_optics",),
+    "2670": ("instruments_optics",), "2630": ("electronics_telecom",), "2611": ("electronics_telecom",),
+    "2612": ("electronics_telecom",), "2620": ("computing",), "2511": ("machinery",), "2562": ("machinery",),
+    "2899": ("machinery",), "2711": ("electrical",), "2790": ("electrical",),
+}
 MILITARY = {"weapons_ammunition", "military_vehicles", "naval", "aerospace", "military_electronics", "mro_military"}
 SEGMENT_LABELS = {
     "weapons_ammunition": "Weapons and ammunition", "military_vehicles": "Military vehicles", "naval": "Naval",
@@ -85,6 +94,7 @@ class Award:
     value_eur: float | None
     cpv: str
     buyer: str
+    buyer_country: str = ""
 
 
 @dataclass
@@ -113,6 +123,8 @@ class Firm:
     parent_exception: str = ""    # GLEIF reason for not reporting a parent (NON_PUBLIC = withheld)
     cpv: tuple[str, ...] = ()     # 5-digit CPV classes of what it sold, most frequent first
     report: list[dict] = field(default_factory=list)   # capacity signals read in the annual report
+    fin: dict = field(default_factory=dict)            # the firm's row of filed-accounts data (AIDA), as read
+    aida_only: bool = False                            # found through AIDA by sector, never in a public tender
 
     @property
     def report_verdict(self) -> str:
@@ -129,6 +141,8 @@ class Firm:
 
     @property
     def defence_specialist(self) -> bool:
+        if self.aida_only:      # a sector code alone proves defence only for arms and military vehicles
+            return (self.fin.get("ateco") or "")[:4] in ("2540", "3040")
         return bool(set(self.segments) & MILITARY)
 
     @property
@@ -185,7 +199,22 @@ class Terminal:
             k = r["firm"].strip()
             report[k.zfill(11) if k.isdigit() else k].append(r)
         firms = []
-        for r in _read(self.dir / "registry" / "suppliers_PUBLIC.csv"):
+        registry = _read(self.dir / "registry" / "suppliers_PUBLIC.csv")
+        known = {(r.get("tax_code") or "").zfill(11) for r in registry if r.get("tax_code")}
+        known |= {(r.get("vat") or "").upper().removeprefix("IT") for r in registry if r.get("vat")}
+        for u in _read(self.dir / "terminal" / "aida_universe.csv"):
+            cf = (u.get("codice_fiscale") or "").strip()
+            cf = cf.zfill(11) if cf.isdigit() else cf
+            if not cf or cf in known or (u.get("vat") or "").upper().removeprefix("IT") in known:
+                continue
+            known.add(cf)
+            at = (u.get("ateco") or "").replace(".", "")
+            registry.append({"id": f"A{cf}", "name": u.get("name") or cf, "country": "IT", "vat": u.get("vat", ""),
+                             "tax_code": cf, "role": "manufacturer" if at[:2].isdigit() and 10 <= int(at[:2]) <= 33
+                             else "unverified", "segments": ";".join(ATECO_SEGMENTS.get(at[:4], ())),
+                             "sources": "AIDA", "evidence": f"ATECO {at}: not found in public defence tenders",
+                             "_aida_only": "1"})
+        for r in registry:
             tc = (r.get("tax_code") or "").zfill(11) if r.get("tax_code") else ""
             f = Firm(
                 id=r["id"], name=r["name"], country=r["country"], vat=r.get("vat", ""), tax_code=tc,
@@ -196,9 +225,11 @@ class Terminal:
                 owner_nationality=(r.get("owner_nationality") or "").upper(),
                 awards=int(r.get("awards") or 0), last_award=r.get("last_award", ""),
                 parent_exception=r.get("parent_exception", ""), cpv=_split(r.get("cpv5")),
+                aida_only=bool(r.get("_aida_only")),
             )
             s = signals.get(tc) or signals.get(f.vat) or signals.get(f.id)
             if s:
+                f.fin = s
                 ad = s.get("announced_capacity_date") or ""
                 f.signals = Signals(
                     _f(s.get("revenue_eur")), int(_f(s.get("revenue_year")) or 0) or None, _f(s.get("headcount")),
@@ -243,7 +274,7 @@ class Terminal:
         out: dict[str, list[Award]] = defaultdict(list)
         for r in _read(self.dir / "registry" / "awards.csv"):
             out[r["firm_id"]].append(Award(r["date"], r["source"], r["ref"], _f(r.get("value_eur")),
-                                           r.get("cpv", ""), r.get("buyer", "")))
+                                           r.get("cpv", ""), r.get("buyer", ""), r.get("buyer_country", "")))
         for v in out.values():
             v.sort(key=lambda a: a.date, reverse=True)
         return out
@@ -334,6 +365,19 @@ class Terminal:
                 best[k] = max(best[k], v)
                 labels[k] = c.labels.get(k, k)
         return sorted(((k, labels[k], v) for k, v in best.items()), key=lambda x: -x[2])[:top]
+
+    # ---------------------------------------------------------------- investor view
+    @cached_property
+    def capex_medians(self) -> dict[str, float]:
+        from .invest import capex_medians
+        return capex_medians(self.firms)
+
+    def investor(self, f: Firm, eligible: frozenset[str]) -> dict:
+        cache = self.__dict__.setdefault("_inv_cache", {})
+        if f.id not in cache:
+            from .invest import profile
+            cache[f.id] = profile(self, f, eligible)
+        return cache[f.id]
 
     @cached_property
     def _idf(self) -> dict[str, float]:

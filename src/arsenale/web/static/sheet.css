@@ -1,0 +1,47 @@
+/* Tear sheets: one A4 page per firm. Always light: it is a paper document. */
+body.sheets {
+  --paper: #e9ebe8; --panel: #ffffff; --ink: #18212b; --muted: #5e6a74; --rule: #d3d8d6; --track: #e4e8e6;
+  --blue: #22405a; --accent: #2b5f8a; --accent-tint: #e3ecf4;
+  --ok: #3f7d4e; --ok-tint: #e5f0e7; --warn: #8a5a10; --warn-tint: #f8edd8; --bad: #b23a3a; --bad-tint: #f7e3e3;
+  color-scheme: light; background: var(--paper); color: var(--ink); font-size: 12px; line-height: 1.45;
+}
+.sheet-bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center; justify-content: space-between;
+  padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--rule); font-size: 14px; }
+.sheet { width: 210mm; min-height: 297mm; margin: 16px auto; padding: 12mm 13mm 10mm; background: var(--panel);
+  box-shadow: 0 1px 6px rgba(0,0,0,.12); display: flex; flex-direction: column; }
+@media screen and (max-width: 820px) { .sheet { width: auto; min-height: 0; margin: 8px; padding: 16px; } .sh-cols, .sh-kpis { grid-template-columns: 1fr 1fr !important; } }
+.sh-top { display: flex; justify-content: space-between; border-bottom: 2px solid var(--blue); padding-bottom: 6px; font-size: 11px; }
+.sh-brand { font-family: "Archivo", sans-serif; font-stretch: 125%; font-weight: 700; letter-spacing: .16em; color: var(--blue); }
+.sh-title { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin: 10px 0 4px; }
+.sh-title h1 { font-size: 22px; margin: 0 0 2px; }
+.sh-title p { margin: 0; font-size: 11.5px; }
+.sh-own { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; max-width: 45%; }
+.sh-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 10px 0; padding: 8px 0;
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.sh-kpis dt { font-size: 10.5px; color: var(--muted); }
+.sh-kpis dd { margin: 1px 0 0; font-size: 17px; font-weight: 700; }
+.sh-kpis dd.sub { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.sh-kpis dd.sh-tag { font-size: 13px; }
+.sh-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; flex: 1; }
+.sheet h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--blue); margin: 12px 0 5px; }
+.sheet .sh-cols > div > h2:first-child { margin-top: 2px; }
+.sheet p { margin: 0 0 4px; }
+.sheet .reasons { font-size: 12px; }
+.sheet .reasons li { padding: 3px 0; }
+.sh-desc { font-size: 11.5px; }
+.sh-list { margin: 0; padding-left: 16px; font-size: 11.5px; }
+.sh-pay li { padding: 2px 0; font-size: 12px; }
+.sh-note { font-size: 10.5px; }
+.sheet blockquote { margin: 3px 0; padding-left: 8px; border-left: 3px solid var(--rule); color: var(--muted); font-style: italic; font-size: 11px; }
+.sh-chart { margin: 0 0 2px; }
+.sh-chart svg.chart .axis { font-size: 9px; }
+.sheet .inv-risks { margin-top: 10px; }
+.sheet .inv-risks h2 { margin-top: 6px; color: var(--warn); }
+.sh-foot { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 9.5px; color: var(--muted); }
+@page { size: A4; margin: 0; }
+@media print {
+  body.sheets { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print, .tip { display: none !important; }
+  .sheet { margin: 0; box-shadow: none; page-break-after: always; break-after: page; height: 297mm; overflow: hidden; }
+  .sheet:last-of-type { page-break-after: auto; break-after: auto; }
+}

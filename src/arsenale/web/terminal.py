@@ -16,6 +16,7 @@ from ..db import delete_list, get_list, recent_lists, save_list
 from ..registry import Registry, Supplier
 from ..rules import Rules
 from ..terminal.data import MILITARY, SEGMENT_LABELS, Firm, Terminal
+from ..terminal.invest import NEED_LABELS, OWNER_LABELS, SIZE_BANDS, SIZE_LABELS
 from ..terminal.lists import match_list, parse_list
 from ..terminal.model import DEFAULTS, capacity
 from . import charts
@@ -69,7 +70,8 @@ def quarterly(t: Terminal, f: Firm, as_of: date) -> tuple[list[tuple[str, float,
 def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, registry: Registry, sm) -> None:
     env = tpl.env
     env.globals.update(segment_labels=SEGMENT_LABELS, status_labels=STATUS_LABELS, report_labels=REPORT_LABELS, charts=charts,
-                       military=MILITARY, terminal_cats=t.cats)
+                       military=MILITARY, terminal_cats=t.cats, owner_labels=OWNER_LABELS, need_labels=NEED_LABELS,
+                       size_labels=SIZE_LABELS)
     env.filters["short"] = charts.eur_short
     env.filters["top_origins"] = lambda mix, n=3: ", ".join(
         f"{k} {v * 100:.0f}%" for k, v in sorted(mix.items(), key=lambda x: -x[1])[:n])
@@ -175,8 +177,129 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         return tpl.TemplateResponse(request, "terminal/firm.html", base_ctx() | {
             "f": f, "cap": cap, "params": DEFAULTS | params, "sc": sc, "s": s, "picker": picker(),
             "awards": aw[:12], "n_awards": len(aw), "d": demand_stats(t, f), "q": quarterly(t, f, t.as_of)[0], "q_metric": quarterly(t, f, t.as_of)[1],
-            "contracts": t.contracts_of(f)[:10], "eligible": rules.eligible,
+            "contracts": t.contracts_of(f)[:10], "eligible": rules.eligible, "inv": t.investor(f, rules.eligible),
             "alts": [{"f": g, "score": sc_, "d": demand_stats(t, g)} for g, sc_ in t.alternatives(f, rules.eligible)]})
+
+    # ---------------------------------------------------------------- investor screen
+    NEED_RANK = {"high": 0, "medium": 1, "low": 2, "thin": 3}
+
+    def inv_filters(request: Request) -> dict:
+        q = request.query_params
+        fl = {k: q.get(k, "") for k in ("q", "segment", "owner", "size", "need", "specialist", "control", "fit",
+                                         "accounts")}
+        fl["country"] = q.get("country", "IT")          # the screen starts on Italy; "" shows every country
+        return fl
+
+    def run_invest(fl: dict) -> list[tuple[Firm, dict]]:
+        ql = fl["q"].lower().strip()
+        out = []
+        for f in t.firms:
+            if f.role == "distributor":
+                continue
+            if fl["country"] and f.country != fl["country"]:
+                continue
+            if fl["segment"] and fl["segment"] not in f.segments:
+                continue
+            if fl["specialist"] == "1" and not f.defence_specialist:
+                continue
+            if fl["control"] == "eligible" and f.control_country and f.control_country not in rules.eligible:
+                continue
+            if ql and ql not in f.name.lower() and ql != f.tax_code:
+                continue
+            if fl["accounts"] != "all" and not f.signals.revenue_eur:
+                continue
+            p = t.investor(f, rules.eligible)
+            if fl["owner"] and p["owner_kind"] != fl["owner"]:
+                continue
+            if fl["size"] and p["size"] != fl["size"]:
+                continue
+            if fl["need"] and p["need"].level != fl["need"]:
+                continue
+            if fl["fit"] == "1" and not p["fit"]:
+                continue
+            out.append((f, p))
+        out.sort(key=lambda x: (NEED_RANK[x[1]["need"].level], -x[1]["need"].score, -x[1]["need"].evidence,
+                                -(x[1]["fin"]["revenue"] or 0)))
+        return out
+
+    def inv_qs(fl: dict) -> str:
+        return urlencode([(k, v) for k, v in fl.items() if v or k == "country"])
+
+    @app.get("/terminal/invest", response_class=HTMLResponse)
+    def invest(request: Request, page: int = 1):
+        fl = inv_filters(request)
+        found = run_invest(fl)
+        page = max(1, page)
+        counts = defaultdict(int)
+        for _, p in found:
+            counts[p["need"].level] += 1
+        return tpl.TemplateResponse(request, "terminal/invest.html", base_ctx() | {
+            "fl": fl, "rows": found[(page - 1) * PAGE: page * PAGE], "total": len(found), "page": page,
+            "pages": (len(found) - 1) // PAGE + 1, "qs": inv_qs(fl), "counts": counts,
+            "n_fit": sum(1 for _, p in found if p["fit"]), "medians": t.capex_medians})
+
+    @app.get("/terminal/invest.csv")
+    def invest_csv(request: Request):
+        found = run_invest(inv_filters(request))
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "name", "country", "province", "tax_code", "segments", "owner_type", "owner", "owner_country",
+                    "fits_minority_investor", "revenue_eur", "revenue_year", "revenue_growth", "ebitda_margin",
+                    "net_debt_to_ebitda", "headcount", "order_book_years", "capacity_status", "capex_to_revenue",
+                    "awards_12m", "awards_prev_12m", "awarded_value_12m_eur", "public_book_to_bill",
+                    "top_customer_group", "top_customer_share", "capital_need", "capital_need_score", "reasons", "risks"])
+        for f, p in found:
+            fin, m, cu, n = p["fin"], p["mom"], p["cust"], p["need"]
+            book = f.signals.reported_backlog_eur or (f.backlog.backlog_eur if f.backlog else None)
+            r3 = lambda v: round(v, 3) if v is not None else ""  # noqa: E731
+            w.writerow([f.id, f.name, f.country, fin["province"], f.tax_code, ";".join(f.segments),
+                        OWNER_LABELS[p["owner_kind"]], p["owner"], p["owner_cc"], "yes" if p["fit"] else "",
+                        fin["revenue"] or "", fin["year"] or "", r3(fin["growth"]), r3(fin["margin"]),
+                        r3(fin["leverage"]), fin["headcount"] or "",
+                        r3(book / fin["revenue"]) if book and fin["revenue"] else "",
+                        f.capacity.status if f.capacity else "unknown", r3(fin["capex_ratio"]), m["n_12m"],
+                        m["n_prev"], round(m["value_12m"]) or "", r3(p["book_to_bill"]),
+                        cu["groups"][0][0] if cu["groups"] else "", r3(cu["top_share"]), n.label, n.score,
+                        " | ".join(x for _, x in n.reasons), " | ".join(p["risks"])])
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="arsenale_investor_screen.csv"'})
+
+    def sheet_ctx(firms: list[Firm]) -> list[dict]:
+        sc = scenario(["CN"], 6, None)
+        st = dict((f.id, s) for f, s in t.stress(sc["block"], sc["duration"], True, firms=firms))
+        out = []
+        for f in firms:
+            aw = t.awards_of(f.id)
+            out.append({"f": f, "p": t.investor(f, rules.eligible), "s": st.get(f.id), "d": demand_stats(t, f),
+                        "q": quarterly(t, f, t.as_of), "contracts": t.contracts_of(f)[:4],
+                        "buyers": _top_buyers(aw)})
+        return out
+
+    def _top_buyers(aw) -> list[tuple[str, int]]:
+        c: dict[str, int] = defaultdict(int)
+        for a in aw:
+            if a.date >= "2024" and a.buyer:
+                c[a.buyer.strip()] += 1
+        return sorted(c.items(), key=lambda x: -x[1])[:4]
+
+    @app.get("/terminal/firms/{firm_id}/sheet", response_class=HTMLResponse)
+    def sheet(request: Request, firm_id: str):
+        f = t.by_id.get(firm_id)
+        if not f:
+            raise HTTPException(404, "No firm with that id.")
+        return tpl.TemplateResponse(request, "terminal/sheets.html", base_ctx() | {
+            "sheets": sheet_ctx([f]), "title": f.name, "back": f"/terminal/firms/{f.id}"})
+
+    @app.get("/terminal/invest/sheets", response_class=HTMLResponse)
+    def sheets(request: Request, n: int = 20, ids: str = ""):
+        if ids:
+            firms = [t.by_id[i] for i in ids.split(",") if i in t.by_id][:50]
+        else:
+            firms = [f for f, _ in run_invest(inv_filters(request))][:max(1, min(50, n))]
+        fl = inv_filters(request)
+        return tpl.TemplateResponse(request, "terminal/sheets.html", base_ctx() | {
+            "sheets": sheet_ctx(firms), "title": f"{len(firms)} tear sheets",
+            "back": "/terminal/invest?" + inv_qs(fl)})
 
     # ---------------------------------------------------------------- stress
     @app.get("/terminal/stress", response_class=HTMLResponse)

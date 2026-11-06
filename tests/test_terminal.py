@@ -206,3 +206,69 @@ def test_small_public_book_does_not_set_burn_rate_of_large_backlog():
     c = capacity(Signals(revenue_eur=311e6, reported_backlog_eur=757e6), Backlog(217e3, 196e3, 0.58), AS_OF)
     assert c.burn_source == "horizon" and c.committed_12m_eur == pytest.approx(757e6 / 2.5)
 
+
+
+# ---------------------------------------------------------------- investor view
+def test_ownership_kinds():
+    from types import SimpleNamespace as N
+    from arsenale.terminal.invest import ownership
+    base = dict(name="Mecc Srl", country="IT", parent_name="", parent_country="", parent_exception="")
+    k = lambda **kw: ownership(N(**(base | kw)))[0]  # noqa: E731
+    assert k(fin={"guo_name": "MR MARIO ROSSI", "guo_country": "IT"}) == "family"
+    assert k(fin={"guo_name": "BAIN CAPITAL EUROPE FUND VI, SCSP", "guo_country": "LU"}) == "fund"
+    assert k(fin={"guo_name": "REPUBBLICA ITALIANA", "guo_country": "IT"}) == "state"
+    assert k(fin={"guo_name": "MECC SRL", "guo_country": "IT"}) == "no_control"
+    assert k(fin={"guo_name": "ROSSI HOLDING S.R.L.", "guo_country": "IT"}) == "holding"
+    assert k(fin={"guo_name": "ABB LTD", "guo_country": "CH"}) == "foreign"
+    assert k(fin={"guo_name": "X SPA", "guo_country": "IT", "guo_type": "Individuo o famiglia"}) == "family"
+    assert k(fin={}, parent_exception="NATURAL_PERSONS") == "family"
+    assert k(fin={}) == "unknown"
+
+
+def test_customer_groups_and_momentum():
+    from arsenale.terminal.data import Award
+    from arsenale.terminal.invest import customers, momentum
+    aw = [Award("2026-05-01", "ANAC", "1", 8e6, "", "COMANDO BRIGATA ALPINA TAURINENSE", "IT"),
+          Award("2026-03-01", "ANAC", "2", 1e6, "", "COMANDO PROVINCIALE VIGILI DEL FUOCO", "IT"),
+          Award("2025-02-01", "TED", "3", 1e6, "", "Bundesamt für Ausrüstung", "DE"),
+          Award("2025-01-01", "ANAC", "4", None, "", "NSPA", "LU")]
+    c = customers(aw)
+    assert c["groups"][0] == ("Italian Ministry of Defence", 0.8) and c["metric"] == "value"
+    assert dict(c["groups"])["Italian police and interior"] == 0.1 and "DE" in c["countries"]
+    m = momentum(aw, AS_OF)                      # 12m to 2026-10-15: two awards, 9m; year before: two, 1m
+    assert m["n_12m"] == 2 and m["n_prev"] == 2 and m["ratio"] == 9
+
+
+def test_capital_need_scores_and_screen(mini, tmp_path, monkeypatch):
+    from arsenale.rules import load_rules
+    f = mini.by_id["P1"]                         # tight (96%), public book 90m on 50m revenue = 1.8 years
+    p = mini.investor(f, load_rules().eligible)
+    assert p["need"].score == 2 and p["need"].level == "medium"
+    assert [why for _, why in p["need"].reasons] == ["Running close to capacity",
+                                                     "Order book at least 1.8 years of revenue"]
+    assert p["owner_kind"] == "unknown" and not p["fit"]
+    from fastapi.testclient import TestClient
+    from arsenale.registry import SAMPLE_SUPPLIERS, load_registry
+    from arsenale.web.app import create_app
+    monkeypatch.delenv("ARSENALE_PASSWORD", raising=False)
+    c = TestClient(create_app(db_url=f"sqlite:///{tmp_path / 'w.db'}", registry=load_registry(SAMPLE_SUPPLIERS),
+                              terminal=mini))
+    r = c.get("/terminal/invest")
+    assert r.status_code == 200 and "Mecc Srl" in r.text and "Lenti" not in r.text   # Italy, with accounts
+    assert "Medium" in r.text and "1.8 yrs" in r.text
+    assert c.get("/terminal/invest.csv").text.splitlines()[1].startswith("P1,Mecc Srl,IT")
+    s = c.get("/terminal/invest/sheets")
+    assert s.status_code == 200 and s.text.count('class="sheet"') == 1 and "Why it may need capital" in s.text
+    assert c.get("/terminal/firms/P1/sheet").status_code == 200
+    assert "For an investor" in c.get("/terminal/firms/P1").text
+
+
+def test_aida_universe_firms_join(mini, tmp_path):
+    write(tmp_path / "terminal" / "aida_universe.csv", [
+        {"name": "Subfornitore Srl", "codice_fiscale": "9876543210", "vat": "", "province": "Varese",
+         "ateco": "254000", "description": "Componenti per munizioni"},
+        {"name": "Mecc Srl", "codice_fiscale": "01234567890", "vat": "", "province": "", "ateco": "", "description": ""}])
+    t = Terminal(tmp_path, as_of=AS_OF)
+    new = [f for f in t.firms if f.aida_only]
+    assert [f.id for f in new] == ["A09876543210"]                  # the registry firm is not duplicated
+    assert new[0].segments == ("weapons_ammunition",) and new[0].role == "manufacturer"
