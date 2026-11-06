@@ -45,3 +45,6 @@ body.sheets {
   .sheet { margin: 0; box-shadow: none; page-break-after: always; break-after: page; height: 297mm; overflow: hidden; }
   .sheet:last-of-type { page-break-after: auto; break-after: auto; }
 }
+.sh-acc { border-collapse: collapse; font-size: 11.5px; margin-bottom: 2px; }
+.sh-acc th, .sh-acc td { padding: 2px 12px 2px 0; border-bottom: 1px solid var(--rule); }
+.sh-acc th { color: var(--muted); font-weight: 600; }

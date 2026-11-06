@@ -105,8 +105,8 @@ def columns(h: list[str]) -> dict[str, int | None]:
     return {
         "name": col(h, r"ragione sociale"), "cf": col(h, r"codice fiscale"), "piva": col(h, r"partita iva"),
         "prov": col(h, r"^provincia"), "close": col(h, r"chiusura bilancio"),
-        "rev": col(h, r"^ricavi delle vendite", per=0), "rev1": col(h, r"^ricavi delle vendite", per=1),
-        "rev2": col(h, r"^ricavi delle vendite", per=2),
+        "rev": col(h, r"^ricavi (delle )?vendite", per=0), "rev1": col(h, r"^ricavi (delle )?vendite", per=1),
+        "rev2": col(h, r"^ricavi (delle )?vendite", per=2),
         "ebitda": first(col(h, r"^ebitda", r"migl", per=0), col(h, r"^ebitda", r"migl")),
         "pfn": first(col(h, r"posizione finanziaria netta", per=0), col(h, r"posizione finanziaria netta")),
         "equity": first(col(h, r"patrimonio netto", r"migl", per=0, avoid=r"/|%"), col(h, r"patrimonio netto", r"migl")),

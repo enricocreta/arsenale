@@ -174,14 +174,19 @@ def financials(f) -> dict:
     ebitda = _f(fin.get("ebitda_eur"))
     nd = _f(fin.get("net_debt_eur"))
     h, h1 = s.headcount, _f(fin.get("headcount_y1"))
+    y = s.revenue_year
+    series = [(y - i if y else None, r, e) for i, (r, e) in enumerate(
+        [(filed, h), (r1, h1), (r2, _f(fin.get("headcount_y2")))]) if r or e]
     return {
+        "series": series[::-1], "is_output": bool(rev and filed and rev > filed * 1.05),
         "revenue": rev, "year": s.revenue_year, "growth": growth, "growth_years": gyears if growth is not None else 0,
         "ebitda": ebitda, "margin": ebitda / filed if ebitda is not None and filed else None,
         "net_debt": nd, "leverage": nd / ebitda if nd is not None and ebitda and ebitda > 0 else None,
         "equity": _f(fin.get("equity_eur")), "headcount": h,
         "headcount_growth": h / h1 - 1 if h and h1 else None,
         "capex_ratio": s.capex_eur / rev if s.capex_eur is not None and rev else None,
-        "province": fin.get("province") or "", "description": fin.get("description") or "",
+        "province": fin.get("province") or "",
+        "description": (fin.get("description") or "").replace("+â-Ç", "À").replace("+â-ê", "È").capitalize(),
         "ateco": fin.get("ateco") or "",
     }
 

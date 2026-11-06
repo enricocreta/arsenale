@@ -34,14 +34,14 @@
   </div>
 
   <dl class="sh-kpis">
-    <div><dt>Revenue {{ fin.year or '' }}</dt><dd>{{ fin.revenue|short if fin.revenue else '–' }}</dd>
+    <div><dt>{{ 'Production value' if fin.is_output else 'Revenue' }} {{ fin.year or '' }}</dt><dd>{{ fin.revenue|short if fin.revenue else '–' }}</dd>
       <dd class="sub">{% if fin.growth is not none %}{{ '%+.0f'|format(fin.growth * 100) }}% a year{% elif fin.headcount %}{{ fin.headcount|int }} employees{% else %}&nbsp;{% endif %}</dd></div>
     <div><dt>EBITDA margin</dt><dd>{{ '%.1f'|format(fin.margin * 100) ~ '%' if fin.margin is not none else '–' }}</dd>
       <dd class="sub">{% if fin.leverage is not none %}net debt {{ '%.1f'|format(fin.leverage) }}× EBITDA{% else %}&nbsp;{% endif %}</dd></div>
     <div><dt>Order book</dt><dd>{% if book and fin.revenue and book / fin.revenue >= 0.05 %}{% if not f.signals.reported_backlog_eur %}≥ {% endif %}{{ '%.1f'|format(book / fin.revenue) }} yrs{% elif book %}{{ book|short }}{% else %}–{% endif %}</dd>
       <dd class="sub">{{ 'reported' if f.signals.reported_backlog_eur else 'public contracts only' if book else '&nbsp;'|safe }}</dd></div>
     <div><dt>Capacity</dt><dd class="sh-tag">{{ status_tag(f.capacity) }}</dd>
-      <dd class="sub">{% if f.report %}{{ f.report[0].document }}{% if f.report[0].year|string not in f.report[0].document %} {{ f.report[0].year }}{% endif %}{% elif f.capacity and f.capacity.saturation is not none %}{% if f.capacity.is_floor %}≥ {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% committed{% else %}&nbsp;{% endif %}</dd></div>
+      <dd class="sub">{% if f.capacity and not f.capacity.committed_12m_eur and not f.report %}no order book on file{% elif f.report %}{{ f.report[0].document }}{% if f.report[0].year|string not in f.report[0].document %} {{ f.report[0].year }}{% endif %}{% elif f.capacity and f.capacity.saturation is not none %}{% if f.capacity.is_floor %}≥ {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% committed{% else %}&nbsp;{% endif %}</dd></div>
     <div><dt>Public awards 12m</dt><dd>{{ p.mom.n_12m }}</dd>
       <dd class="sub">{% if p.mom.ratio is not none %}{{ '%.1f'|format(p.mom.ratio) }}× the year before{% else %}{{ p.mom.value_12m|short if p.mom.value_12m else '&nbsp;'|safe }}{% endif %}</dd></div>
     <div><dt>Capital need</dt><dd class="sh-tag">{{ need_tag(p.need) }}</dd><dd class="sub">score {{ p.need.score }}, {{ p.need.evidence }} signal{{ 's' if p.need.evidence != 1 }}</dd></div>
@@ -58,6 +58,14 @@
       {% if x.contracts %}<ul class="sh-list">{% for c in x.contracts %}<li>{{ (c.oggetto_lotto or 'Tender ' ~ c.cig)[:90] }} <span class="muted">· {{ (c.backlog_eur|float)|short }} to deliver</span></li>{% endfor %}</ul>
       {% elif not fin.description %}<p class="muted">Segments from public contract codes: {{ f.segments|map('replace', '_', ' ')|join(', ') or 'none' }}.</p>{% endif %}
 
+      {% if fin.series|length > 1 or fin.ebitda is not none %}
+      <h2>Accounts</h2>
+      <table class="sh-acc"><thead><tr><th></th>{% for yr, r, e in fin.series %}<th class="num">{{ yr or '' }}</th>{% endfor %}</tr></thead>
+        <tbody><tr><td>Revenue</td>{% for yr, r, e in fin.series %}<td class="num">{{ r|short if r else '–' }}</td>{% endfor %}</tr>
+        <tr><td>Employees</td>{% for yr, r, e in fin.series %}<td class="num">{{ e|int if e else '–' }}</td>{% endfor %}</tr></tbody></table>
+      <p class="muted sh-note">{% if fin.ebitda is not none %}EBITDA {{ fin.ebitda|short }}{% endif %}{% if fin.net_debt is not none %} · {{ 'net debt ' ~ (fin.net_debt|short) if fin.net_debt > 0 else 'net cash ' ~ ((-fin.net_debt)|short) }}{% endif %}{% if fin.equity is not none %} · equity {{ fin.equity|short }}{% endif %}. Filed accounts, AIDA.</p>
+      {% endif %}
+
       <h2>Who pays</h2>
       {% if p.cust.groups %}
       <ul class="plain sh-pay">{% for g, sh in p.cust.groups[:4] %}<li><span class="share"><b style="width:{{ (sh * 100)|round(1) }}%"></b></span>{{ g }} <strong>{{ (sh * 100)|round|int }}%</strong></li>{% endfor %}</ul>
@@ -72,8 +80,8 @@
 
       <h2>Capacity</h2>
       {% if f.report %}<p>{{ f.report[0].finding }}</p>{% if f.report[0].quote %}<blockquote lang="it">“{{ f.report[0].quote[:220] }}”</blockquote><p class="muted sh-note">{{ f.report[0].document }}{% if f.report[0].year|string not in f.report[0].document %} {{ f.report[0].year }}{% endif %}{% if f.report[0].page %}, p. {{ f.report[0].page }}{% endif %}</p>{% endif %}
-      {% elif f.capacity and f.capacity.saturation is not none %}<p>{% if f.capacity.is_floor %}At least {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% of estimated capacity committed for the next 12 months{% if f.capacity.is_floor %}, from public contracts alone{% endif %}.</p>
-      {% else %}<p class="muted">No capacity estimate: needs revenue and an order book.</p>{% endif %}
+      {% elif f.capacity and f.capacity.saturation is not none and f.capacity.committed_12m_eur %}<p>{% if f.capacity.is_floor %}At least {% endif %}{{ (f.capacity.saturation * 100)|round|int }}% of estimated capacity committed for the next 12 months{% if f.capacity.is_floor %}, from public contracts alone{% endif %}.</p>
+      {% else %}<p class="muted">No capacity estimate: no order book on file{% if f.aida_only %} (it sells to primes or abroad, and those orders are not public){% endif %}.</p>{% endif %}
 
       <h2>If China stops shipping for 6 months</h2>
       {% if s %}<p>{% if s.worst_output < 0.999 %}Output falls to <strong>{{ (s.worst_output * 100)|round|int }}%</strong> at worst (month {{ s.worst_month }}), limited for {{ s.months_impaired }} months. Binding input: {{ s.binding_input|lower }}.{% else %}Output holds: stock and other sources cover the gap.{% endif %}</p>
