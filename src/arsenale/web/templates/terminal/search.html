@@ -5,7 +5,7 @@
 {{ subnav('search') }}
 <section class="intro">
   <h1>Who can build it, and do they have room?</h1>
-  <p class="lead">{{ "{:,}".format(cov.firms) }} European firms that won defence contracts since late 2023. Filter by what they sell, then check capacity and what happens to them if a supplier country stops shipping.</p>
+  <p class="lead">{{ "{:,}".format(cov.firms) }} European firms that won defence contracts since late 2023{% if cov.aida_only %}, plus {{ "{:,}".format(cov.aida_only) }} Italian manufacturers in defence sectors that sell to primes rather than in public tenders{% endif %}. Filter by what they sell, then check capacity and what happens to them if a supplier country stops shipping.</p>
 </section>
 
 <form class="filters" action="/terminal" method="get" role="search">

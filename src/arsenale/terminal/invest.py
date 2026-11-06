@@ -273,7 +273,8 @@ def capital_need(f, fin: dict, mom: dict, medians: dict[str, float]) -> Need:
     if fin["leverage"] is not None:
         ev += 1
         if fin["leverage"] >= 3:
-            r.append((1, f"Net debt {fin['leverage']:.1f}x EBITDA: little room to borrow for growth"))
+            lev = f"{fin['leverage']:.1f}x" if fin["leverage"] < 20 else "over 20x"
+            r.append((1, f"Net debt {lev} EBITDA: little room to borrow for growth"))
     for x in f.report:
         if x.get("signal") == "order_drop":
             r.append((-1, "Annual report flags falling orders"))

@@ -108,7 +108,7 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         return t.search(q=fl["q"], category=fl["category"], segment=fl["segment"], country=fl["country"],
                         status=fl["status"], report=fl["report"], control=fl["control"], specialist=fl["specialist"] == "1", rules=rules)
 
-    base_ctx = lambda: {"section": "terminal", "cov": t.coverage(), "cat_labels": cat_labels,  # noqa: E731
+    base_ctx = lambda: {"section": "terminal", "cov": t.coverage(), "registry_size": len(t.firms), "cat_labels": cat_labels,  # noqa: E731
                         "countries": t.countries(), "as_of": t.as_of}
 
     # ---------------------------------------------------------------- search

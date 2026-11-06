@@ -157,8 +157,10 @@ class Terminal:
         self.as_of = as_of or date.today()
         self.params = params or {}
         self.cats = self._load_cats()
-        self.firms = self._load_firms()
+        self.aliases: dict[str, str] = {}
+        self.firms = self._merge_duplicates(self._load_firms())
         self.by_id = {f.id: f for f in self.firms}
+        self.by_id.update({a: self.by_id[c] for a, c in self.aliases.items()})   # old links keep working
 
     # ---------------------------------------------------------------- loading
     def _load_cats(self) -> dict[str, InputCategory]:
@@ -259,6 +261,44 @@ class Terminal:
             firms.append(f)
         return firms
 
+    def _merge_duplicates(self, firms: list[Firm]) -> list[Firm]:
+        """TED often names a winner without a VAT number, so one firm can sit in the registry twice: once
+        identified (ANAC, VIES) and once by name only. Same name and country, at most one identified entry:
+        fold the others into it. Two identified entries are left apart: they may be different firms."""
+        import re
+        import unicodedata
+
+        def key(f: Firm) -> tuple[str, str]:
+            n = unicodedata.normalize("NFKD", f.name).casefold()
+            n = re.sub(r"[^\w]", "", n)
+            n = re.sub(r"(srl|spa|srls|snc|sas|societaaresponsabilitalimitata|societaperazioni|gmbh|ag|sa|sau|"
+                       r"bv|nv|ab|aktiebolag|as|oy|sro|spzoo|ltd|limited|epe|ae)$", "", n)
+            return n, f.country
+
+        groups: dict[tuple[str, str], list[Firm]] = defaultdict(list)
+        for f in firms:
+            k = key(f)
+            if len(k[0]) >= 4:
+                groups[k].append(f)
+        drop: set[str] = set()
+        for g in groups.values():
+            if len(g) < 2 or sum(1 for f in g if f.tax_code or f.vat) > 1:
+                continue
+            g.sort(key=lambda f: (not (f.tax_code or f.vat), -f.awards))
+            keep = g[0]
+            for f in g[1:]:
+                self.aliases[f.id] = keep.id
+                drop.add(f.id)
+                keep.awards += f.awards
+                keep.last_award = max(keep.last_award, f.last_award)
+                keep.sources = tuple(dict.fromkeys(keep.sources + f.sources))
+                keep.segments = tuple(dict.fromkeys(keep.segments + f.segments))
+                keep.categories = tuple(dict.fromkeys(keep.categories + f.categories))
+                keep.cpv = tuple(dict.fromkeys(keep.cpv + f.cpv))
+                if not keep.exposures or keep.exposure_source == "inferred":
+                    keep.exposures = self.infer_exposure(keep) or keep.exposures
+        return [f for f in firms if f.id not in drop]
+
     def infer_exposure(self, f: Firm) -> list[Exposure]:
         seen, out = set(), []
         for s in f.segments:
@@ -275,6 +315,9 @@ class Terminal:
         for r in _read(self.dir / "registry" / "awards.csv"):
             out[r["firm_id"]].append(Award(r["date"], r["source"], r["ref"], _f(r.get("value_eur")),
                                            r.get("cpv", ""), r.get("buyer", ""), r.get("buyer_country", "")))
+        for a, c in self.aliases.items():
+            if a in out:
+                out[c].extend(out.pop(a))
         for v in out.values():
             v.sort(key=lambda a: a.date, reverse=True)
         return out
@@ -333,7 +376,8 @@ class Terminal:
 
     def coverage(self) -> dict:
         return {
-            "firms": len(self.firms),
+            "firms": sum(1 for f in self.firms if not f.aida_only),
+            "aida_only": sum(1 for f in self.firms if f.aida_only),
             "with_revenue": sum(1 for f in self.firms if f.signals.revenue_eur),
             "with_backlog": sum(1 for f in self.firms if f.backlog and f.backlog.backlog_eur > 0),
             "with_capacity": sum(1 for f in self.firms if f.capacity and f.capacity.saturation is not None),

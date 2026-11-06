@@ -45,6 +45,8 @@
     {% if f.report %}
     <dd>{{ report_labels[f.report_verdict] }}</dd>
     <dd class="sub">from the {{ f.report[0].year }} annual report{% if cap.saturation is not none and not cap.is_floor %} · {{ (cap.saturation * 100)|round|int }}% of capacity committed{% endif %}</dd>
+    {% elif not cap.committed_12m_eur %}
+    <dd>–</dd><dd class="sub">no order book on file{% if f.aida_only %}: sells to primes or abroad{% endif %}</dd>
     {% else %}
     <dd>{% if cap.saturation is not none %}{% if cap.is_floor %}≥ {% endif %}{{ (cap.saturation * 100)|round|int }}%{% else %}–{% endif %}</dd>
     <dd class="sub">{% if cap.saturation is not none %}{{ status_tag(cap) }}{% if cap.is_floor %} public contracts only{% elif cap.saturation_12m is not none %} {{ (cap.saturation_12m * 100)|round|int }}% in 12 months{% endif %}{% else %}needs revenue (AIDA){% endif %}</dd>
@@ -75,7 +77,7 @@
       <ul class="plain small kv">
         <li><span>Revenue {{ fin.year or '' }}</span><b>{{ fin.revenue|short if fin.revenue else '–' }}{% if fin.growth is not none %} ({{ '%+.0f'|format(fin.growth * 100) }}%/yr){% endif %}</b></li>
         {% if fin.margin is not none %}<li><span>EBITDA margin</span><b>{{ '%.1f'|format(fin.margin * 100) }}%</b></li>{% endif %}
-        {% if fin.leverage is not none %}<li><span>Net debt / EBITDA</span><b>{{ '%.1f'|format(fin.leverage) }}×</b></li>{% endif %}
+        {% if fin.net_debt is not none %}<li><span>{{ 'Net debt / EBITDA' if fin.net_debt > 0 else 'Net cash' }}</span><b>{% if fin.net_debt <= 0 %}{{ (-fin.net_debt)|short }}{% elif fin.leverage is not none %}{{ '%.1f'|format(fin.leverage) }}×{% else %}{{ fin.net_debt|short }} (EBITDA negative){% endif %}</b></li>{% endif %}
         {% if fin.headcount %}<li><span>Employees</span><b>{{ fin.headcount|int }}{% if fin.headcount_growth is not none %} ({{ '%+.0f'|format(fin.headcount_growth * 100) }}%){% endif %}</b></li>{% endif %}
         <li><span>Public awards, last 12 months</span><b>{{ p.mom.n_12m }}{% if p.mom.ratio is not none %} ({{ '%.1f'|format(p.mom.ratio) }}× prior){% endif %}</b></li>
         {% if p.book_to_bill %}<li><span data-tip="Public contract value won in 12 months divided by annual revenue. Framework agreements publish ceilings, so above 3 check the contracts." tabindex="0">Public book-to-bill</span><b>{{ '%.2f'|format(p.book_to_bill) }}{% if p.book_to_bill > 3 %} <span class="warn">check</span>{% endif %}</b></li>{% endif %}

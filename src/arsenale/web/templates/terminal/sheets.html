@@ -37,7 +37,7 @@
     <div><dt>{{ 'Production value' if fin.is_output else 'Revenue' }} {{ fin.year or '' }}</dt><dd>{{ fin.revenue|short if fin.revenue else '–' }}</dd>
       <dd class="sub">{% if fin.growth is not none %}{{ '%+.0f'|format(fin.growth * 100) }}% a year{% elif fin.headcount %}{{ fin.headcount|int }} employees{% else %}&nbsp;{% endif %}</dd></div>
     <div><dt>EBITDA margin</dt><dd>{{ '%.1f'|format(fin.margin * 100) ~ '%' if fin.margin is not none else '–' }}</dd>
-      <dd class="sub">{% if fin.leverage is not none %}net debt {{ '%.1f'|format(fin.leverage) }}× EBITDA{% else %}&nbsp;{% endif %}</dd></div>
+      <dd class="sub">{% if fin.net_debt is not none and fin.net_debt <= 0 %}net cash {{ (-fin.net_debt)|short }}{% elif fin.leverage is not none %}net debt {{ '%.1f'|format(fin.leverage) }}× EBITDA{% else %}&nbsp;{% endif %}</dd></div>
     <div><dt>Order book</dt><dd>{% if book and fin.revenue and book / fin.revenue >= 0.05 %}{% if not f.signals.reported_backlog_eur %}≥ {% endif %}{{ '%.1f'|format(book / fin.revenue) }} yrs{% elif book %}{{ book|short }}{% else %}–{% endif %}</dd>
       <dd class="sub">{{ 'reported' if f.signals.reported_backlog_eur else 'public contracts only' if book else '&nbsp;'|safe }}</dd></div>
     <div><dt>Capacity</dt><dd class="sh-tag">{{ status_tag(f.capacity) }}</dd>

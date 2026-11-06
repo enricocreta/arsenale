@@ -272,3 +272,23 @@ def test_aida_universe_firms_join(mini, tmp_path):
     new = [f for f in t.firms if f.aida_only]
     assert [f.id for f in new] == ["A09876543210"]                  # the registry firm is not duplicated
     assert new[0].segments == ("weapons_ammunition",) and new[0].role == "manufacturer"
+
+
+def test_duplicate_registry_entries_merge(tmp_path):
+    base = {"vat": "", "role": "unverified", "categories": "", "size": "", "evidence": "", "lei": "",
+            "parent_name": "", "parent_country": "", "owner_nationality": "", "last_award": "2026-01-01",
+            "tax_code": "", "segments": "aerospace"}
+    write(tmp_path / "registry" / "suppliers_PUBLIC.csv", [
+        base | {"id": "P1", "name": "Planetek Italia S.r.l.", "country": "IT", "vat": "IT04555490723",
+                "tax_code": "04555490723", "awards": "5", "sources": "ANAC"},
+        base | {"id": "P2", "name": "PLANETEK ITALIA SRL", "country": "IT", "awards": "1", "sources": "TED"},
+        base | {"id": "P3", "name": "Rossi Srl", "country": "IT", "vat": "IT01111111111", "awards": "2", "sources": "ANAC"},
+        base | {"id": "P4", "name": "ROSSI S.R.L.", "country": "IT", "vat": "IT02222222222", "awards": "3", "sources": "ANAC"},
+    ])
+    write(tmp_path / "registry" / "awards.csv", [
+        {"firm_id": "P1", "source": "ANAC", "date": "2025-01-01", "ref": "a", "value_eur": "10", "cpv": "", "buyer": "", "buyer_country": "IT"},
+        {"firm_id": "P2", "source": "TED", "date": "2025-02-01", "ref": "b", "value_eur": "", "cpv": "", "buyer": "", "buyer_country": "IT"}])
+    t = Terminal(tmp_path, as_of=AS_OF)
+    assert [f.id for f in t.firms] == ["P1", "P3", "P4"]      # two identified Rossi stay apart
+    assert t.by_id["P2"].id == "P1" and t.by_id["P1"].awards == 6 and len(t.awards_of("P1")) == 2
+    assert t.by_id["P1"].sources == ("ANAC", "TED")
