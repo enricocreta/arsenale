@@ -441,6 +441,79 @@ class Terminal:
         n = len(self.firms) or 1
         return {c: math.log(n / k) for c, k in df.items()}
 
+    # ---------------------------------------------------------------- open tenders
+    @cached_property
+    def tenders(self) -> list:
+        """Open tenders (TED), soonest deadline first. Closed ones in the file are dropped."""
+        from .tenders import load
+        ts = [x for x in load(self.dir / "terminal" / "tenders.csv") if x.is_open(self.as_of)]
+        return sorted(ts, key=lambda x: (x.deadline, x.ref))
+
+    def tender(self, ref: str):
+        return next((x for x in self.tenders if x.ref == ref), None)
+
+    @cached_property
+    def _cpv_index(self) -> dict[str, list[Firm]]:
+        out: dict[str, list[Firm]] = defaultdict(list)
+        for f in self.firms:
+            for c in set(f.cpv):
+                out[c].append(f)
+        return out
+
+    def tender_weights(self, tender) -> dict[str, float]:
+        from .tenders import weights
+        cache = self.__dict__.setdefault("_w_cache", {})
+        if tender.ref not in cache:
+            cache[tender.ref] = weights(tender, self._idf)
+        return cache[tender.ref]
+
+    def bidders(self, tender, eligible: frozenset[str]) -> list[tuple[Firm, float, tuple[str, ...], int]]:
+        """Firms in an eligible country that have sold what the tender buys: (firm, fit, classes matched,
+        awards in those classes). Best fit first, then the longest track record in what the tender buys,
+        then firms with room. Resellers are left out."""
+        from .tenders import MIN_FIT, track_record
+        cache = self.__dict__.setdefault("_bid_cache", {})
+        if tender.ref in cache:
+            return cache[tender.ref]
+        w = self.tender_weights(tender)
+        tot = sum(w.values()) or 1
+        hits: dict[str, set[str]] = defaultdict(set)
+        for k in w:
+            for c in self._idf:
+                g = c.rstrip("0")
+                if c.startswith(k) or (len(g) >= 3 and k.startswith(g)):
+                    for f in self._cpv_index[c]:
+                        hits[f.id].add(k)
+        rank = {"room": 0, "expanding": 1, "unknown": 2, "check": 2, "tight": 3, "full": 4, "saturated": 4}
+        out = []
+        for fid, ks in hits.items():
+            f = self.by_id[fid]
+            score = sum(w[k] for k in ks) / tot
+            if score < MIN_FIT or f.role == "distributor" or f.country not in eligible:
+                continue
+            hit = tuple(k for k in w if k in ks)
+            out.append((f, score, hit, track_record(self.awards_of(f.id), hit)))
+        out.sort(key=lambda x: (-round(x[1], 1), -x[3], rank[x[0].capacity.status if x[0].capacity else "unknown"],
+                                x[0].name))
+        cache[tender.ref] = out
+        return out
+
+    def tenders_for(self, f: Firm, eligible: frozenset[str]) -> list[tuple]:
+        """Open tenders this firm could bid for, from what it has sold: (tender, fit, classes matched).
+        Catch-all frameworks and standing qualification systems are left out: they fit almost everyone."""
+        from .tenders import MIN_FIT, fit
+        if not f.cpv or f.role == "distributor" or f.country not in eligible:
+            return []
+        out = []
+        for x in self.tenders:
+            if x.broad or x.standing(self.as_of):
+                continue
+            score, hit = fit(x, f.cpv, self.tender_weights(x))
+            if score >= MIN_FIT:
+                out.append((x, score, hit))
+        out.sort(key=lambda r: (-round(r[1], 2), r[0].deadline))
+        return out
+
     def alternatives(self, f: Firm, eligible: frozenset[str], n: int = 8) -> list[tuple[Firm, float]]:
         """Firms that sold the same things, in an eligible country and not controlled from outside it.
 

@@ -3,6 +3,7 @@
   <a href="/terminal" {% if active == 'search' %}aria-current="page"{% endif %}>Find suppliers</a>
   <a href="/terminal/stress" {% if active == 'stress' %}aria-current="page"{% endif %}>Stress test</a>
   <a href="/terminal/lists" {% if active == 'lists' %}aria-current="page"{% endif %}>My suppliers</a>
+  <a href="/terminal/tenders" {% if active == 'tenders' %}aria-current="page"{% endif %}>Open tenders</a>
   <a href="/terminal/invest" {% if active == 'invest' %}aria-current="page"{% endif %}>Investor screen</a>
 </nav>
 {% endmacro %}
@@ -106,4 +107,14 @@
 
 {% macro need_tag(n) %}
 <span class="tag tag-need-{{ n.level }}" data-tip="{% for pts, why in n.reasons %}{{ '+' if pts > 0 else '' }}{{ pts }} {{ why }}. {% endfor %}{% if not n.reasons %}No signal either way. {% endif %}Based on {{ n.evidence }} signal{{ 's' if n.evidence != 1 }}." tabindex="0">{{ n.label }}</span>
+{% endmacro %}
+
+{% macro deadline(x, as_of) %}
+{% set d = x.days_left(as_of) %}
+<span class="{{ 'bad' if d <= 7 else '' }}">{{ x.deadline.strftime('%d %b %Y') }}</span>
+<span class="sub">{% if d == 0 %}today{% else %}{{ d }} day{{ 's' if d != 1 }}{% endif %} · {{ 'requests to participate' if x.deadline_kind == 'requests' else 'tenders' }}</span>
+{% endmacro %}
+
+{% macro tender_value(x) %}
+{% if x.value %}{% if x.currency == 'EUR' %}{{ x.value|short }}{% else %}{{ '{:,.0f}'.format(x.value) }} {{ x.currency }}{% endif %}{% else %}<span class="muted">–</span>{% endif %}
 {% endmacro %}

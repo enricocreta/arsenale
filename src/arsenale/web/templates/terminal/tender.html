@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, firm_cell, segs, deadline, tender_value %}
+{% block title %}{{ x.subject or 'Tender' }} · {{ x.buyer_country }}{% endblock %}
+{% block main %}
+{{ subnav('tenders') }}
+<section class="intro">
+  <p class="muted small"><a href="/terminal/tenders">Open tenders</a> / {{ x.ref }}</p>
+  <h1>{{ x.subject or x.title[:90] }}</h1>
+  <p class="lead">{{ x.title }}</p>
+</section>
+
+<dl class="figures figures-terminal">
+  <div><dt>Deadline</dt><dd>{{ deadline(x, as_of) }}</dd></div>
+  <div><dt>Buyer</dt><dd>{{ x.buyer }}<span class="sub">{{ x.buyer_country }}</span></dd></div>
+  <div><dt>Estimated value</dt><dd>{{ tender_value(x) }}</dd></div>
+  <div><dt>Procedure</dt><dd>{{ x.procedure_label }}<span class="sub">{% if x.defence_directive %}Defence directive 2009/81/EC{% else %}General directive{% endif %}</span></dd></div>
+</dl>
+<p><a class="btn" href="{{ x.url }}" target="_blank" rel="noopener">Notice on TED</a>
+  {% if x.broad %}<span class="tag tag-st-unknown">Catch-all framework: {{ x.cpv|length }} codes, fits almost everyone</span>{% endif %}
+  {% if x.standing(as_of) %}<span class="tag tag-st-unknown">Standing qualification system</span>{% endif %}</p>
+
+<section>
+  <h2>What it buys</h2>
+  <p class="small">{% for k, v in w.items() %}<code title="Weight {{ '%.1f'|format(v) }}: rarer classes count for more">{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <p class="muted small">CPV classes as published, cut to their meaningful prefix. Full codes: {{ x.cpv|join(', ')|truncate(300) }}.</p>
+</section>
+
+<section>
+  <h2>Who could supply it</h2>
+  <p class="muted small">{{ n }} firm{{ 's' if n != 1 }} in the EU, EEA or Ukraine have won awards for what this tender buys. Best fit first, then the most awards for these goods. Resellers are left out.</p>
+  {% if n %}
+  <form class="filters" action="/terminal/tenders/{{ x.ref }}" method="get">
+    <label><span class="sr">Country</span>
+      <select name="bidder"><option value="">All countries</option>
+      {% for c, k in by_cc %}<option value="{{ c }}" {% if fl.bidder == c %}selected{% endif %}>{{ c }} ({{ k }})</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="room" value="1" {% if fl.room == '1' %}checked{% endif %}> Has room or expanding</label>
+    <button class="btn btn-primary" type="submit">Filter</button>
+  </form>
+  <div class="table-wrap">
+  <table class="table table-dense tt">
+    <thead><tr><th>Firm</th><th>Sells</th>
+      <th class="num" title="Share of the tender's weighted CPV classes the firm has sold">Fit</th>
+      <th class="num" title="Awards in the classes this tender buys, since late 2023">Awards for these goods</th>
+      <th>Capacity</th></tr></thead>
+    <tbody>
+    {% for g, score, hit, tr in rows %}
+      <tr><td>{{ firm_cell(g) }}</td><td class="small">{{ segs(g, 3) }}</td>
+        <td class="num">{{ (score * 100)|round|int }}%</td>
+        <td class="num">{{ tr }}</td>
+        <td>{% if g.capacity %}{{ charts.meter(g.capacity.saturation, g.capacity.saturation_12m, g.capacity.status, g.capacity.is_floor) }}{% else %}<span class="muted small">–</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if n_rows > rows|length %}<p class="muted small">Showing {{ rows|length }} of {{ n_rows }}. Filter by country to see the rest.</p>{% endif %}
+  {% if not rows %}<p class="muted">No firm matches. Loosen a filter.</p>{% endif %}
+  {% else %}
+  <p class="muted">No firm in the registry has sold these goods to a defence buyer. A gap in the supply base, or a market the public records don't see.</p>
+  {% endif %}
+</section>
+
+<section class="small muted">
+  <p>Fit comes from what firms sold before, not from what they make or are cleared to supply. Check the notice for eligibility, security requirements and lots.</p>
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}
