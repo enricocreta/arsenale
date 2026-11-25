@@ -17,7 +17,8 @@
 </dl>
 <p><a class="btn" href="{{ x.url }}" target="_blank" rel="noopener">Notice on TED</a>
   {% if x.broad %}<span class="tag tag-st-unknown">Catch-all framework: {{ x.cpv|length }} codes, fits almost everyone</span>{% endif %}
-  {% if x.standing(as_of) %}<span class="tag tag-st-unknown">Standing qualification system</span>{% endif %}</p>
+  {% if x.standing(as_of) %}<span class="tag tag-st-unknown">Standing qualification system</span>{% endif %}
+  {% if x.generic and not x.broad %}<span class="tag tag-st-unknown">Generic codes only: any firm that sold this kind of service fits</span>{% endif %}</p>
 
 <section>
   <h2>What it buys</h2>

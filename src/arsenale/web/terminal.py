@@ -193,7 +193,7 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         days = WINDOWS.get(fl["within"])
         out = []
         for x in t.tenders:
-            noise = x.broad or x.standing(t.as_of)
+            noise = x.noise(t.as_of)
             if noise and fl["show"] != "all":
                 continue
             if fl["country"] and x.buyer_country != fl["country"]:
@@ -222,7 +222,7 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
         return tpl.TemplateResponse(request, "terminal/tenders.html", base_ctx() | {
             "fl": fl, "rows": found[(page - 1) * PAGE: page * PAGE], "total": len(found), "page": page,
             "pages": (len(found) - 1) // PAGE + 1, "qs": qs, "buyer_countries": countries,
-            "n_all": len(t.tenders), "n_noise": sum(1 for x in t.tenders if x.broad or x.standing(t.as_of))})
+            "n_all": len(t.tenders), "n_noise": sum(1 for x in t.tenders if x.noise(t.as_of))})
 
     @app.get("/terminal/tenders/{ref}", response_class=HTMLResponse)
     def tender(request: Request, ref: str, bidder: str = "", room: str = ""):

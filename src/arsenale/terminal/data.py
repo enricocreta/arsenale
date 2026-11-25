@@ -460,11 +460,27 @@ class Terminal:
                 out[c].append(f)
         return out
 
+    def _class_matches(self, k: str) -> list[str]:
+        """The firms' 5-digit classes that a tender class matches, up or down the CPV tree."""
+        cache = self.__dict__.setdefault("_cm_cache", {})
+        if k not in cache:
+            cache[k] = [c for c in self._cpv_index
+                        if c.startswith(k) or (len(g := c.rstrip("0")) >= 3 and k.startswith(g))]
+        return cache[k]
+
+    def _class_df(self, k: str) -> int:
+        """How many firms have sold something a tender class matches."""
+        cache = self.__dict__.setdefault("_df_cache", {})
+        if k not in cache:
+            cache[k] = len({f.id for c in self._class_matches(k) for f in self._cpv_index[c]})
+        return cache[k]
+
     def tender_weights(self, tender) -> dict[str, float]:
         from .tenders import weights
         cache = self.__dict__.setdefault("_w_cache", {})
         if tender.ref not in cache:
-            cache[tender.ref] = weights(tender, self._idf)
+            n = sum(1 for f in self.firms if f.cpv) or 1
+            cache[tender.ref] = weights(tender, self._class_df, n)
         return cache[tender.ref]
 
     def bidders(self, tender, eligible: frozenset[str]) -> list[tuple[Firm, float, tuple[str, ...], int]]:
@@ -479,11 +495,9 @@ class Terminal:
         tot = sum(w.values()) or 1
         hits: dict[str, set[str]] = defaultdict(set)
         for k in w:
-            for c in self._idf:
-                g = c.rstrip("0")
-                if c.startswith(k) or (len(g) >= 3 and k.startswith(g)):
-                    for f in self._cpv_index[c]:
-                        hits[f.id].add(k)
+            for c in self._class_matches(k):
+                for f in self._cpv_index[c]:
+                    hits[f.id].add(k)
         rank = {"room": 0, "expanding": 1, "unknown": 2, "check": 2, "tight": 3, "full": 4, "saturated": 4}
         out = []
         for fid, ks in hits.items():
@@ -500,13 +514,14 @@ class Terminal:
 
     def tenders_for(self, f: Firm, eligible: frozenset[str]) -> list[tuple]:
         """Open tenders this firm could bid for, from what it has sold: (tender, fit, classes matched).
-        Catch-all frameworks and standing qualification systems are left out: they fit almost everyone."""
+        Catch-all frameworks, standing qualification systems and tenders with only generic codes are left
+        out: they fit almost everyone."""
         from .tenders import MIN_FIT, fit
         if not f.cpv or f.role == "distributor" or f.country not in eligible:
             return []
         out = []
         for x in self.tenders:
-            if x.broad or x.standing(self.as_of):
+            if x.noise(self.as_of):
                 continue
             score, hit = fit(x, f.cpv, self.tender_weights(x))
             if score >= MIN_FIT:

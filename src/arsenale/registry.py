@@ -23,7 +23,9 @@ LEGAL_SUFFIXES = re.compile(
     re.IGNORECASE,
 )
 
-DISTRIBUTOR_HINTS = re.compile(r"distribu|trading|commerciale|wholesale|forniture|supply|import|export", re.I)
+# "armeria" is a gun shop: it resells rifles and ammunition, it does not make them
+DISTRIBUTOR_HINTS = re.compile(r"distribu|trading|commerciale|wholesale|forniture|supply|import|export|\barmeria\b",
+                               re.I)
 
 
 def norm_name(name: str) -> str:

@@ -27,14 +27,25 @@ def test_classes_follow_the_cpv_hierarchy():
     assert fit(x, ("34100",), w)[0] == 0
 
 
-def test_rare_classes_weigh_more():
-    idf = {"35330": 3.0, "50000": 0.2, "50100": 0.5}
-    w = weights(tender(cpv=("35330000", "50000000")), idf)
-    assert w == {"3533": 3.0, "500": 0.2}          # '50000' cut to '500'; 50100 sits under '501', not here
-    share, _ = fit(tender(cpv=("35330000", "50000000")), ("35330",), w)
-    assert share > 0.8                                           # ammunition maker fits an ammo + repairs call
-    share, _ = fit(tender(cpv=("35330000", "50000000")), ("50000",), w)
-    assert share < 0.2                                           # a repair shop does not
+def test_generic_codes_weigh_less_than_specific_ones():
+    # 2,000 of 5,000 firms have sold repairs, 40 have sold ammunition
+    df = {"3533": 40, "500": 2000}.get
+    w = weights(tender(cpv=("35330000", "50000000")), df, 5000)
+    assert w["3533"] > 4 * w["500"]
+    assert fit(tender(cpv=("35330000", "50000000")), ("35330",), w)[0] > 0.8   # ammunition maker fits
+    assert fit(tender(cpv=("35330000", "50000000")), ("50000",), w)[0] < 0.2   # a repair shop does not
+
+
+def test_a_generic_code_does_not_borrow_a_rare_sub_code_weight():
+    # '500' covers both the common '50000' and the rare '50413': its weight is set by everyone it matches
+    df = {"500": 2000, "35331": 40}.get
+    w = weights(tender(cpv=("50000000", "35331000")), df, 5000)
+    assert fit(tender(cpv=("50000000", "35331000")), ("50413",), w)[0] < 0.2
+
+
+def test_a_class_nobody_sold_takes_the_median_weight():
+    w = weights(tender(cpv=("35330000", "50000000", "99999000")), {"3533": 40, "500": 2000}.get, 5000)
+    assert min(w["3533"], w["500"]) < w["99999"] < max(w["3533"], w["500"])
 
 
 def test_noise_flags():
@@ -42,6 +53,11 @@ def test_noise_flags():
     assert tender(deadline=date(2034, 1, 1)).standing(AS_OF)
     assert not tender().standing(AS_OF) and tender().days_left(AS_OF) == 16
     assert tender().url.endswith("/1-2026") and tender().defence_directive
+    assert tender(cpv=("50000000",)).generic and tender(cpv=("45000000", "71000000")).generic
+    assert not tender(cpv=("35300000",)).generic          # weapons and ammunition: broad but military
+    assert not tender(cpv=("50000000", "50413000")).generic   # a specific code alongside
+    assert not tender(cpv=("42600000",)).generic and not tender(cpv=("34500000",)).generic   # machine tools, ships
+    assert tender(cpv=("50000000",)).noise(AS_OF) == "Generic codes only" and tender().noise(AS_OF) == ""
 
 
 @pytest.fixture
