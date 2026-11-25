@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "terminal/_macros.html" import subnav, status_tag, scenario_form, firm_cell, segs, owner_tag, need_tag %}
+{% from "terminal/_macros.html" import subnav, status_tag, scenario_form, firm_cell, segs, owner_tag, need_tag, deadline, tender_value %}
 {% block title %}{{ f.name }}{% endblock %}
 {% block main %}
 {{ subnav('') }}
@@ -239,6 +239,28 @@
     </tbody>
   </table>
   </div>
+</section>
+{% endif %}
+
+{% if open_tenders %}
+<section>
+  <h2>Open tenders it could bid for</h2>
+  <p class="muted small">{{ n_open_tenders }} open call{{ 's' if n_open_tenders != 1 }} on TED for goods {{ f.name }} has sold to defence buyers before{% if n_open_tenders > open_tenders|length %}, best fit first{% endif %}. Catch-all frameworks left out.</p>
+  <div class="table-wrap">
+  <table class="table table-dense tt">
+    <thead><tr><th>Deadline</th><th>What</th><th>Buyer</th><th class="num">Value</th><th class="num" title="Share of the tender's weighted CPV classes this firm has sold">Fit</th></tr></thead>
+    <tbody>
+    {% for x, score, hit in open_tenders %}
+      <tr><td class="nowrap">{{ deadline(x, as_of) }}</td>
+        <td><a href="/terminal/tenders/{{ x.ref }}">{{ x.subject or x.title[:80] }}</a><span class="sub">{{ x.title|truncate(110) }}</span></td>
+        <td class="small">{{ x.buyer|truncate(50) }} <span class="cc">{{ x.buyer_country }}</span></td>
+        <td class="num">{{ tender_value(x) }}</td>
+        <td class="num">{{ (score * 100)|round|int }}%</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if n_open_tenders > open_tenders|length %}<p class="small"><a href="/terminal/tenders?bidder={{ f.country }}">All open tenders that fit firms in {{ f.country }}</a></p>{% endif %}
 </section>
 {% endif %}
 

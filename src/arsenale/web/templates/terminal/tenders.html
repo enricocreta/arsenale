@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, pager, deadline, tender_value %}
+{% block title %}Open tenders{% endblock %}
+{% block main %}
+{{ subnav('tenders') }}
+<section class="intro">
+  <h1>What are defence buyers about to buy, and who can supply it?</h1>
+  <p class="lead">Open calls for competition on TED under the defence directive or for military goods. Each tender is matched to the firms that have already sold what it buys, so an SME sees where it can bid and a prime sees who else will.</p>
+</section>
+
+{% if not n_all %}
+<p class="muted">No open tenders loaded. Run <code>python pipelines/registry/ted_tenders.py</code> to fetch them from TED.</p>
+{% else %}
+<form class="filters" action="/terminal/tenders" method="get" role="search">
+  <label class="f-q"><span class="sr">Subject, title or buyer</span><input type="search" name="q" value="{{ fl.q }}" placeholder="Subject, title or buyer"></label>
+  <label><span class="sr">Buyer country</span>
+    <select name="country"><option value="">Any buyer country</option>
+    {% for c in buyer_countries %}<option value="{{ c }}" {% if fl.country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Deadline</span>
+    <select name="within"><option value="">Any deadline</option>
+    {% for k in ('14', '30', '90') %}<option value="{{ k }}" {% if fl.within == k %}selected{% endif %}>Within {{ k }} days</option>{% endfor %}</select></label>
+  <label><span class="sr">Firms that fit</span>
+    <select name="bidder"><option value="">Firms from any country</option>
+    {% for c, n in countries %}<option value="{{ c }}" {% if fl.bidder == c %}selected{% endif %}>Firms from {{ c }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="directive" value="1" {% if fl.directive == '1' %}checked{% endif %}> <span data-tip="Procured under Directive 2009/81/EC: military equipment and sensitive security contracts" tabindex="0">Defence directive only</span></label>
+  <label class="check"><input type="checkbox" name="show" value="all" {% if fl.show == 'all' %}checked{% endif %}> <span data-tip="Frameworks listing more than 12 CPV classes, and qualification systems open for over a year. They fit almost every firm." tabindex="0">Include catch-all frameworks ({{ n_noise }})</span></label>
+  <button class="btn btn-primary" type="submit">Filter</button>
+  {% if fl.q or fl.country or fl.within or fl.bidder or fl.directive or fl.show %}<a class="link-btn" href="/terminal/tenders">Reset</a>{% endif %}
+</form>
+
+<div class="result-head">
+  <p><strong>{{ total }}</strong> open tender{{ 's' if total != 1 }} of {{ n_all }} · soonest deadline first</p>
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="table table-dense tt">
+  <thead><tr>
+    <th>Deadline</th>
+    <th>What</th>
+    <th>Buyer</th>
+    <th class="num" title="Estimated value as published; many notices publish none">Value</th>
+    <th class="num" title="Firms in the EU, EEA or Ukraine that have sold what this tender buys{% if fl.bidder %}, from {{ fl.bidder }}{% endif %}">Firms that fit</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}{% set x = r.x %}
+    <tr>
+      <td class="nowrap">{{ deadline(x, as_of) }}</td>
+      <td><a class="firm" href="/terminal/tenders/{{ x.ref }}">{{ x.subject or x.title[:80] }}</a>
+        {% if x.defence_directive %}<span class="tag tag-quiet" title="Directive 2009/81/EC">Defence directive</span>{% endif %}
+        {% if r.noise %}<span class="tag tag-st-unknown">{{ 'Catch-all framework' if x.broad else 'Standing qualification' }}</span>{% endif %}
+        <span class="sub" lang="">{{ x.title|truncate(140) }}</span></td>
+      <td class="small">{{ x.buyer|truncate(60) }} <span class="cc">{{ x.buyer_country }}</span></td>
+      <td class="num">{{ tender_value(x) }}</td>
+      <td class="num">{% if fl.bidder %}{{ r.mine }}<span class="sub">of {{ r.n }}</span>{% else %}{{ r.n }}{% endif %}{% if r.room %}<span class="sub ok">{{ r.room }} with room</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pager(page, pages, '/terminal/tenders', qs) }}
+{% else %}
+<p class="muted">No tender matches. Loosen a filter.</p>
+{% endif %}
+
+<section class="small muted">
+  <p>A firm fits when it has won public awards in the CPV classes the tender lists, weighted by how specialised each class is; at least half the tender must be covered. That shows it has sold the goods before. It does not show certifications, security clearance, or whether the buyer limits the call to national suppliers. Italian defence buyers publish little on TED, so Italian calls are under-represented here.</p>
+</section>
+{% endif %}
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

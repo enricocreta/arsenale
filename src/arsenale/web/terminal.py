@@ -178,7 +178,66 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
             "f": f, "cap": cap, "params": DEFAULTS | params, "sc": sc, "s": s, "picker": picker(),
             "awards": aw[:12], "n_awards": len(aw), "d": demand_stats(t, f), "q": quarterly(t, f, t.as_of)[0], "q_metric": quarterly(t, f, t.as_of)[1],
             "contracts": t.contracts_of(f)[:10], "eligible": rules.eligible, "inv": t.investor(f, rules.eligible),
-            "alts": [{"f": g, "score": sc_, "d": demand_stats(t, g)} for g, sc_ in t.alternatives(f, rules.eligible)]})
+            "alts": [{"f": g, "score": sc_, "d": demand_stats(t, g)} for g, sc_ in t.alternatives(f, rules.eligible)],
+            "open_tenders": t.tenders_for(f, rules.eligible)[:8], "n_open_tenders": len(t.tenders_for(f, rules.eligible))})
+
+    # ---------------------------------------------------------------- open tenders
+    WINDOWS = {"14": 14, "30": 30, "90": 90}
+
+    def tender_filters(request: Request) -> dict:
+        q = request.query_params
+        return {k: q.get(k, "") for k in ("q", "country", "within", "show", "directive", "bidder")}
+
+    def run_tenders(fl: dict) -> list[dict]:
+        ql = fl["q"].lower().strip()
+        days = WINDOWS.get(fl["within"])
+        out = []
+        for x in t.tenders:
+            noise = x.broad or x.standing(t.as_of)
+            if noise and fl["show"] != "all":
+                continue
+            if fl["country"] and x.buyer_country != fl["country"]:
+                continue
+            if days is not None and x.days_left(t.as_of) > days:
+                continue
+            if fl["directive"] == "1" and not x.defence_directive:
+                continue
+            if ql and ql not in f"{x.title} {x.subject} {x.buyer}".lower():
+                continue
+            b = t.bidders(x, rules.eligible)
+            mine = [r for r in b if r[0].country == fl["bidder"]] if fl["bidder"] else b
+            if fl["bidder"] and not mine:
+                continue
+            out.append({"x": x, "n": len(b), "mine": len(mine), "noise": noise,
+                        "room": sum(1 for r in mine if r[0].capacity and r[0].capacity.status in ("room", "expanding"))})
+        return out
+
+    @app.get("/terminal/tenders", response_class=HTMLResponse)
+    def tenders(request: Request, page: int = 1):
+        fl = tender_filters(request)
+        found = run_tenders(fl)
+        page = max(1, page)
+        qs = urlencode([(k, v) for k, v in fl.items() if v])
+        countries = sorted({x.buyer_country for x in t.tenders if x.buyer_country})
+        return tpl.TemplateResponse(request, "terminal/tenders.html", base_ctx() | {
+            "fl": fl, "rows": found[(page - 1) * PAGE: page * PAGE], "total": len(found), "page": page,
+            "pages": (len(found) - 1) // PAGE + 1, "qs": qs, "buyer_countries": countries,
+            "n_all": len(t.tenders), "n_noise": sum(1 for x in t.tenders if x.broad or x.standing(t.as_of))})
+
+    @app.get("/terminal/tenders/{ref}", response_class=HTMLResponse)
+    def tender(request: Request, ref: str, bidder: str = "", room: str = ""):
+        x = t.tender(ref)
+        if not x:
+            raise HTTPException(404, "No open tender with that reference. It may have closed.")
+        b = t.bidders(x, rules.eligible)
+        rows = [r for r in b if (not bidder or r[0].country == bidder)
+                and (room != "1" or (r[0].capacity and r[0].capacity.status in ("room", "expanding")))]
+        by_cc: dict[str, int] = defaultdict(int)
+        for r in b:
+            by_cc[r[0].country] += 1
+        return tpl.TemplateResponse(request, "terminal/tender.html", base_ctx() | {
+            "x": x, "rows": rows[:60], "n_rows": len(rows), "n": len(b), "fl": {"bidder": bidder, "room": room},
+            "by_cc": sorted(by_cc.items(), key=lambda kv: -kv[1]), "w": t.tender_weights(x)})
 
     # ---------------------------------------------------------------- investor screen
     NEED_RANK = {"high": 0, "medium": 1, "low": 2, "thin": 3}

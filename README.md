@@ -8,6 +8,8 @@ Arsenale answers both:
 
 - **Content Check** (v0.1, working): audits a bill of materials against the SAFE European-content rule and proposes the fastest, cheapest supplier swaps to get above the threshold.
 - **Capacity terminal** (in progress): maps the Italian and European defence supply base from public procurement records and company filings, and models capacity, backlog and exposure to geographic stress.
+- **Open tenders** (v0.1, working): live defence calls for competition from TED, each matched to the EU firms that have already sold what it buys.
+- **Investor screen** (v0.1, working): ownership, demand momentum and a capital-need verdict for defence SMEs, with one-page tear sheets.
 
 Built in Python (FastAPI, pandas), with an HTML front end and an Excel report output.
 
@@ -17,6 +19,9 @@ Built in Python (FastAPI, pandas), with an HTML front end and an Excel report ou
 - [x] Public supplier registry built from procurement records
 - [ ] Capacity model and backlog pipeline calibrated on company filings
 - [ ] Interactive capacity terminal
+- [x] Open tenders from TED matched to firms that can supply them
+- [x] Investor screen and tear sheets
+- [ ] Tender alerts per supplier list; Italian calls from ANAC; EDF calls
 - [ ] Calibration of requalification times and EU-sourcing premiums with buyers
 
 ## Content Check (v0.1)
@@ -117,6 +122,8 @@ Supplier capacity intelligence for supply-chain teams. It answers three question
   - who else sold the same things: IDF-weighted overlap of CPV classes, EU/EEA only, firms with room first;
   - ownership: GLEIF parent, or the reason a parent is not disclosed.
 - **Stress test:** block one or more countries for 1–12 months. You see how many firms lose output and what binds, plus every affected firm with its monthly output and the demand that slips. It can be filtered by segment, country, or your own supplier list.
+- **Open tenders:** open defence calls on TED (defence directive, or military CPV groups), soonest deadline first. Each one lists the EU/EEA firms that have won awards for the same CPV classes, ranked by fit and by how many such awards they won, with their capacity status. Filter by buyer country, deadline, or "firms from IT" to see where Italian suppliers could bid. Every firm page shows the open tenders it fits.
+- **Investor screen:** firms ranked by capital need (orders beyond capacity, order book in years of revenue, capex against peers, award momentum, leverage), with the owner type and a one-page tear sheet per firm.
 - **My suppliers:** upload your supplier list (name or VAT, optionally country and spend). Each line is matched to the registry, and you see saturated suppliers, foreign-controlled suppliers, and your spend exposed under a shock. Unmatched suppliers are listed so you can see the gaps. Lists stay in the local database.
 
 What the numbers are, and aren't:
@@ -144,6 +151,14 @@ To load revenue, export AIDA for `data/terminal/aida_tax_codes.txt` and run:
 python pipelines/aida_import.py export.xlsx --signals data/terminal/signals.csv
 ```
 
+Refresh the open tenders (TED, a minute or two):
+
+```bash
+python pipelines/registry/ted_tenders.py          # writes data/terminal/tenders.csv
+```
+
+How a firm is matched to a tender: the tender's CPV codes are cut to their meaningful prefix (trailing zeros dropped) and matched both ways against the 5-digit classes of the firm's past awards, so a call for `35300000` fits a firm that sold `35330` ammunition. Each class is weighted by how rare it is among firms (IDF); a firm fits when it covers at least half the tender's weight. Frameworks listing more than 12 classes, and qualification systems open for over a year, are hidden by default because they fit almost everyone. A fit says the firm has sold these goods before, not that it holds the clearance or certification the call requires. Italian defence buyers publish little on TED, so Italian calls are under-represented.
+
 ## Public supplier registry (`pipelines/registry/`)
 
 ```bash
@@ -157,6 +172,7 @@ python pipelines/registry/build_registry.py       # rebuild to pick up the enric
 | Source | What it gives | Limits |
 |---|---|---|
 | [TED](https://ted.europa.eu) | Winners of defence-directive and military-CPV awards, EU-wide: name, country, VAT or national ID, size, sometimes owner nationality | Structured winner fields only exist from the late-2023 eForms switch. Italy publishes little defence procurement here. |
+| [TED](https://ted.europa.eu) contract notices | Open calls: subject, buyer, CPV codes, deadline for tenders or requests to participate, estimated value when published | Value missing on over half the notices; restricted procedures publish only the request deadline |
 | [ANAC](https://dati.anticorruzione.it) | Italian award winners by tax code, filtered by defence buyer or military CPV, 2024 on | Italy only; noisy (energy, cleaning, resellers), so only firms with industrial CPV codes are kept |
 | [VIES](https://ec.europa.eu/taxation_customs/vies/) | Whether a VAT number is valid; registered name | Some member states are down at times; retried later |
 | [GLEIF](https://www.gleif.org) | Legal entity identifier (LEI) and **ultimate parent** | Only firms that hold an LEI; matched on name + country, score ≥ 90 |
