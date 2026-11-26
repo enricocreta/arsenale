@@ -9,3 +9,6 @@ data/raw/
 out/
 *.db
 .env
+
+# desktop app data: regenerate with pipelines/export_app.py (includes licensed AIDA figures)
+app/data/

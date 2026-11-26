@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arsenale Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an analyst's terminal, dense and exact
+   IDEA a transit authority's departures board for defence demand: what is leaving soon, and who can board
+   PICTURE the live table itself, deadlines hanging on the left like departure times
+   COLOUR deep green ground for the head band, white working surface, lime-white highlights, coral for trouble
+   TYPE Inter Tight 700 for titles and figures, Inter for text
+   LAYOUT band with title, figures and tabs across the top; filters on one wrapping row; the table full width. Phone: stacked rows */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#111614,#e9efec);--mute:light-dark(#5b6762,#9aa8a2);--line:light-dark(#e2e7e4,#24302b);--soft:light-dark(#f3f6f4,#16211d);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--link:light-dark(#00463c,#b9e58a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,.fig-n{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05}
+.head{background:var(--green);color:#fff;padding:20px max(4vw,16px) 0}
+.head a{color:#fff}
+.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
+.brand h1{margin:0;font-size:clamp(30px,4vw,44px)}
+.brand p{margin:4px 0 0;color:var(--lime);font-size:14px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px}
+.fig-n{font-size:clamp(24px,3vw,34px);font-weight:700;color:var(--lime)}
+.fig-l{font-size:13px;color:#cfe3d9}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin-top:18px}
+nav a{padding:11px 16px;border-radius:8px 8px 0 0;color:#e6f5c8;font-weight:600}
+nav a[aria-current]{background:var(--bg);color:var(--ink)}
+main{padding:20px max(4vw,16px) 48px;max-width:1400px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 14px}
+.filters input[type=search],.filters select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.filters input[type=search]{flex:1 1 220px}
+.filters label.ck{display:flex;gap:6px;align-items:center;min-height:44px;font-size:14px}
+button{font:inherit;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.count{color:var(--mute);font-size:14px;margin:0 0 8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-weight:600;text-align:left;font-size:13px;color:var(--mute);padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.go{cursor:pointer}tr.go:hover td{background:var(--soft)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dl b{font-family:"Inter Tight",sans-serif;font-size:17px;display:block;white-space:nowrap}
+.sub{display:block;color:var(--mute);font-size:13px}
+.soon b{color:var(--coral)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mute);margin:2px 4px 0 0;white-space:nowrap}
+.tag.dd{background:var(--lime);color:#173b0b}
+.tag.bad{background:color-mix(in srgb,var(--coral) 22%,transparent);color:light-dark(#8a2414,#ffb3a6)}
+.st{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.st-room,.st-expanding{background:var(--lime);color:#173b0b}
+.st-tight{background:#ffe3a3;color:#5a3e00}
+.st-saturated,.st-full{background:color-mix(in srgb,var(--coral) 30%,transparent);color:light-dark(#8a2414,#ffb3a6)}
+.st-unknown,.st-check{color:var(--mute)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:14px}
+.detail h2{font-size:clamp(26px,3.4vw,40px);margin:4px 0 6px}
+.crumb{font-size:14px;color:var(--mute)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0}
+.facts div{background:var(--bg);padding:12px 14px}
+.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:2px 0 0;font-weight:600}
+section{margin-top:28px}
+section h3{font-family:"Inter Tight",sans-serif;font-size:20px;margin:0 0 4px}
+.note{color:var(--mute);font-size:14px;margin:0 0 10px;max-width:70ch}
+.why li{margin:3px 0}.why .p{color:light-dark(#1d6b2b,#b9e58a)}.why .m{color:var(--mute)}
+.bar{height:8px;border-radius:4px;background:var(--soft);min-width:60px}.bar i{display:block;height:100%;border-radius:4px;background:var(--green)}
+:root[data-theme=dark] .bar i{background:#b9e58a}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:10px}
+.loading{padding:60px 0;color:var(--mute)}
+footer{color:var(--mute);font-size:13px;padding:0 max(4vw,16px) 32px;max-width:90ch}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bar i{background:#b9e58a}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 6px;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left;flex:none}.stack td.first{display:block;text-align:left}.stack td>.st,.stack td>.tag{align-self:flex-start}.stack td.first::before{content:none}}
+</style>
+</head>
+<body>
+<header class="head">
+  <div class="top">
+    <div class="brand"><h1>Arsenale</h1><p id="asof">European defence supply base · loading data</p></div>
+    <div class="figs" id="figs"></div>
+  </div>
+  <nav id="nav"><a href="#tenders" data-v="tenders">Open tenders</a><a href="#suppliers" data-v="suppliers">Suppliers</a><a href="#investors" data-v="investors">Investor screen</a></nav>
+</header>
+<main id="main"><p class="loading">Loading the registry…</p></main>
+<footer>Sources: TED contract and award notices, ANAC (Italian procurement register), company filings. A fit means a firm has sold these goods to defence buyers before; it says nothing about clearance, certification or national-only rules. Built from github.com/enricocreta/arsenale.</footer>
+<script>
+{
+const S={meta:null,firms:[],byId:new Map(),tenders:[],byRef:new Map(),details:null,detById:new Map(),page:{suppliers:1,investors:1,tenders:1}};
+const F={tenders:{q:'',bc:'',within:'',bidder:'',noise:false},suppliers:{q:'',c:'',seg:'',st:'',sp:false},investors:{q:'',c:'',seg:'',need:'',own:'',fit:false}};
+try{const saved=JSON.parse(localStorage.getItem('arsenale-filters')||'null');if(saved)for(const k in F)Object.assign(F[k],saved[k]||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('arsenale-filters',JSON.stringify(F))}catch(e){}};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=v=>v==null?'–':Math.abs(v)>=1e9?'€'+(v/1e9).toFixed(1)+'bn':Math.abs(v)>=1e6?'€'+(v/1e6).toFixed(1)+'m':Math.abs(v)>=1e3?'€'+Math.round(v/1e3)+'k':'€'+Math.round(v);
+const pct=v=>v==null?'–':(v>=0?'+':'')+Math.round(v*100)+'%';
+const today=new Date();today.setHours(0,0,0,0);
+const daysTo=d=>Math.round((new Date(d+'T00:00:00')-today)/864e5);
+const PAGE=50;
+const segL=s=>S.meta.segments[s]||s;
+const stL={room:'Room',expanding:'Expanding',tight:'Tight',saturated:'Saturated',full:'Full',unknown:'No data',check:'Check'};
+const stTag=s=>`<span class="st st-${esc(s)}">${esc(stL[s]||s)}</span>`;
+const NEEDR={high:0,medium:1,low:2,thin:3};
+const main=document.getElementById('main');
+const opts=(arr,cur,label)=>`<option value="">${esc(label)}</option>`+arr.map(([v,l])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join('');
+async function json(p){const r=await fetch(p);if(!r.ok)throw new Error(p+' '+r.status);return r.json()}
+async function loadDetails(){if(S.details)return;S.details=await json('data/details.json');for(const d of S.details)S.detById.set(d.id,d)}
+function deadline(t){const d=daysTo(t.dl);const when=d<0?'closed':d===0?'today':d===1?'tomorrow':d+' days';return `<td class="dl${d>=0&&d<=7?' soon':''}" data-l="Deadline"><b>${esc(new Date(t.dl+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</b><span class="sub">${when} · ${t.k==='requests'?'requests to participate':'tenders'}</span></td>`}
+function val(t){return t.v==null?'–':t.cur==='EUR'||!t.cur?eur(t.v):Math.round(t.v).toLocaleString('en-GB')+' '+esc(t.cur)}
+function firmLink(id){const f=S.byId.get(id);if(!f)return esc(id);return `<a href="#f-${esc(id)}">${esc(f.n)}</a><span class="sub">${esc(f.c)}${f.cc?' · controlled from '+esc(f.cc):''}${f.r==='distributor'?' · reseller':''}</span>`}
+function figs(){
+  const open=S.tenders.filter(t=>daysTo(t.dl)>=0);const sig=open.filter(t=>!t.noise);
+  const box=[[sig.length,'open tenders that are real signals'],[S.firms.length.toLocaleString('en-GB'),'suppliers mapped'],[S.firms.filter(f=>f.inv).length.toLocaleString('en-GB'),'with filed accounts']];
+  document.getElementById('figs').innerHTML=box.map(([n,l])=>`<div><div class="fig-n">${esc(n)}</div><div class="fig-l">${esc(l)}</div></div>`).join('');
+  const old=daysTo(S.meta.as_of);
+  document.getElementById('asof').textContent=`European defence supply base · data of ${new Date(S.meta.as_of+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}${old<-7?' · refresh the tenders soon':''}`;
+}
+function setNav(v){for(const a of document.querySelectorAll('#nav a'))a.toggleAttribute('aria-current',a.dataset.v===v)}
+function pager(view,total){const pages=Math.max(1,Math.ceil(total/PAGE));const p=Math.min(S.page[view],pages);S.page[view]=p;return pages<2?'':`<div class="pager"><button type="button" data-pg="${view}" data-d="-1"${p<=1?' disabled':''}>Previous</button><span class="count">Page ${p} of ${pages}</span><button type="button" data-pg="${view}" data-d="1"${p>=pages?' disabled':''}>Next</button></div>`}
+// ---------------------------------------------------------------- open tenders
+function tendersView(){
+  const f=F.tenders,ql=f.q.toLowerCase().trim(),win={'14':14,'30':30,'90':90}[f.within];
+  const open=S.tenders.filter(t=>daysTo(t.dl)>=0);
+  const rows=open.filter(t=>(f.noise||!t.noise)&&(!f.bc||t.bc===f.bc)&&(win==null||daysTo(t.dl)<=win)&&(!ql||(t.su+' '+t.t+' '+t.b).toLowerCase().includes(ql))).map(t=>{const mine=f.bidder?t.bid.filter(b=>S.byId.get(b[0])?.c===f.bidder):t.bid;return{t,mine}}).filter(x=>!f.bidder||x.mine.length);
+  const p=S.page.tenders;
+  const bcs=[...new Set(open.map(t=>t.bc))].filter(Boolean).sort().map(c=>[c,'Buyer in '+c]);
+  const fcs=[...new Set(S.firms.map(x=>x.c))].filter(Boolean).sort().map(c=>[c,'Firms from '+c]);
+  main.innerHTML=`<form class="filters" id="ft" role="search" onsubmit="return false">
+  <input type="search" id="t-q" placeholder="Subject, title or buyer" value="${esc(f.q)}" aria-label="Search tenders">
+  <select id="t-bc" aria-label="Buyer country">${opts(bcs,f.bc,'Any buyer country')}</select>
+  <select id="t-within" aria-label="Deadline">${opts([['14','Within 14 days'],['30','Within 30 days'],['90','Within 90 days']],f.within,'Any deadline')}</select>
+  <select id="t-bidder" aria-label="Firms that fit">${opts(fcs,f.bidder,'Firms from any country')}</select>
+  <label class="ck"><input type="checkbox" id="t-noise"${f.noise?' checked':''}> Include catch-all and generic notices</label></form>
+  <p class="count"><b>${rows.length}</b> open tender${rows.length===1?'':'s'} of ${open.length}, soonest deadline first${f.bidder?` · counting only firms from ${esc(f.bidder)}`:''}</p>
+  ${rows.length?`<div class="scroll"><table class="stack"><thead><tr><th>Deadline</th><th>What</th><th>Buyer</th><th class="num">Value</th><th class="num">Firms that fit</th></tr></thead><tbody>${rows.slice((p-1)*PAGE,p*PAGE).map(({t,mine})=>`<tr class="go" data-href="#t-${esc(t.ref)}">${deadline(t)}<td class="first"><a href="#t-${esc(t.ref)}">${esc(t.su||t.t.slice(0,80))}</a>${t.dd?'<span class="tag dd">Defence directive</span>':''}${t.noise?`<span class="tag">${esc(t.noise)}</span>`:''}<span class="sub">${esc(t.t.slice(0,150))}</span></td><td data-l="Buyer">${esc(t.b.slice(0,70))} <span class="tag">${esc(t.bc)}</span></td><td class="num" data-l="Value">${val(t)}</td><td class="num" data-l="Firms that fit">${f.bidder?mine.length+'<span class="sub">of '+t.nb+'</span>':t.nb}</td></tr>`).join('')}</tbody></table></div>${pager('tenders',rows.length)}`:'<p class="empty">No open tender matches. Loosen a filter.</p>'}`;
+  bind('t',f,'tenders');
+}
+function tenderView(ref){
+  const t=S.byRef.get(ref);if(!t){main.innerHTML='<p class="empty">No tender with that reference. <a href="#tenders">Back to open tenders</a></p>';return}
+  const d=daysTo(t.dl);
+  main.innerHTML=`<div class="detail"><p class="crumb"><a href="#tenders">Open tenders</a> / ${esc(t.ref)}</p><h2>${esc(t.su||t.t.slice(0,90))}</h2><p>${esc(t.t)}</p>
+  <dl class="facts"><div><dt>Deadline</dt><dd>${esc(t.dl)}${d<0?' (closed)':` (${d} days)`}<span class="sub">${t.k==='requests'?'requests to participate':'tenders'}</span></dd></div><div><dt>Buyer</dt><dd>${esc(t.b)}<span class="sub">${esc(t.bc)}</span></dd></div><div><dt>Estimated value</dt><dd>${val(t)}</dd></div><div><dt>Procedure</dt><dd>${esc(t.pr)}<span class="sub">${t.dd?'Defence directive 2009/81/EC':'General directive'}</span></dd></div></dl>
+  <p><a href="https://ted.europa.eu/en/notice/-/detail/${encodeURIComponent(t.ref)}" target="_blank" rel="noopener">Open the notice on TED</a> ${t.noise?`<span class="tag bad">${esc(t.noise)}: fits almost everyone</span>`:''}</p>
+  <p class="note">CPV codes: ${t.cpv.map(esc).join(', ')}</p>
+  <section><h3>Who could supply it</h3><p class="note">${t.nb} firm${t.nb===1?'':'s'} in the EU, EEA or Ukraine have won awards for what this tender buys. The best ${Math.min(40,t.nb)} by fit, then by awards for these goods.</p>
+  ${t.bid.length?`<div class="scroll"><table class="stack"><thead><tr><th>Firm</th><th>Sells</th><th class="num">Fit</th><th class="num">Awards for these goods</th><th>Capacity</th></tr></thead><tbody>${t.bid.map(([id,s,tr])=>{const f=S.byId.get(id)||{s:[],st:'unknown'};return `<tr><td class="first">${firmLink(id)}</td><td data-l="Sells">${f.s.slice(0,3).map(x=>`<span class="tag">${esc(segL(x))}</span>`).join('')}</td><td class="num" data-l="Fit">${Math.round(s*100)}%</td><td class="num" data-l="Awards for these goods">${tr}</td><td data-l="Capacity">${stTag(f.st)}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">No firm in the registry has sold these goods to a defence buyer.</p>'}</section></div>`;
+  window.scrollTo(0,0);
+}
+// ---------------------------------------------------------------- suppliers
+function suppliersView(){
+  const f=F.suppliers,ql=f.q.toLowerCase().trim();
+  const rows=S.firms.filter(x=>(!f.c||x.c===f.c)&&(!f.seg||x.s.includes(f.seg))&&(!f.st||x.st===f.st)&&(!f.sp||x.sp)&&(!ql||x.n.toLowerCase().includes(ql))).sort((a,b)=>b.aw-a.aw||a.n.localeCompare(b.n));
+  const p=S.page.suppliers;
+  const cs=[...new Set(S.firms.map(x=>x.c))].filter(Boolean).sort().map(c=>[c,c]);
+  const segs=Object.entries(S.meta.segments);
+  main.innerHTML=`<form class="filters" role="search" onsubmit="return false">
+  <input type="search" id="s-q" placeholder="Company name" value="${esc(f.q)}" aria-label="Search suppliers">
+  <select id="s-c" aria-label="Country">${opts(cs,f.c,'Any country')}</select>
+  <select id="s-seg" aria-label="Segment">${opts(segs,f.seg,'Any segment')}</select>
+  <select id="s-st" aria-label="Capacity">${opts(Object.entries(stL),f.st,'Any capacity status')}</select>
+  <label class="ck"><input type="checkbox" id="s-sp"${f.sp?' checked':''}> Defence specialists only</label></form>
+  <p class="count"><b>${rows.length.toLocaleString('en-GB')}</b> supplier${rows.length===1?'':'s'}, most public defence awards first</p>
+  ${rows.length?`<div class="scroll"><table class="stack"><thead><tr><th>Firm</th><th>Sells</th><th class="num">Awards</th><th class="num">Last award</th><th>Capacity</th></tr></thead><tbody>${rows.slice((p-1)*PAGE,p*PAGE).map(x=>`<tr class="go" data-href="#f-${esc(x.id)}"><td class="first">${firmLink(x.id)}</td><td data-l="Sells">${x.s.slice(0,3).map(s=>`<span class="tag">${esc(segL(s))}</span>`).join('')}</td><td class="num" data-l="Awards">${x.aw}</td><td class="num" data-l="Last award">${esc(x.la||'–')}</td><td data-l="Capacity">${stTag(x.st)}</td></tr>`).join('')}</tbody></table></div>${pager('suppliers',rows.length)}`:'<p class="empty">No supplier matches. Loosen a filter.</p>'}`;
+  bind('s',f,'suppliers');
+}
+async function firmView(id){
+  const f=S.byId.get(id);if(!f){main.innerHTML='<p class="empty">No firm with that id. <a href="#suppliers">Back to suppliers</a></p>';return}
+  main.innerHTML='<p class="loading">Loading this firm…</p>';
+  await loadDetails();
+  if(location.hash!=='#f-'+id)return;
+  const d=S.detById.get(id)||{awards:[],tenders:[],alts:[]};const v=f.inv;
+  const open=d.tenders.map(([ref,s])=>[S.byRef.get(ref),s]).filter(([t])=>t&&daysTo(t.dl)>=0);
+  const facts=[['Country',esc(f.c)],['Role',esc(f.r==='distributor'?'Reseller':f.r==='manufacturer'?'Manufacturer':'Not verified')],['Public defence awards',`${f.aw}<span class="sub">last ${esc(f.la||'–')}</span>`],['Owner',esc(v?(S.meta.owners[v.ok]||v.ok):(f.par||'Not known'))+(v&&v.own?`<span class="sub">${esc(v.own)}${v.occ?' ('+esc(v.occ)+')':''}</span>`:'')],['Capacity',stTag(f.st)+(['full','room','expanding'].includes(f.st)?'<span class="sub">per its own annual report</span>':f.sat!=null?`<span class="sub">${Math.round(f.sat*100)}% used${f.fl?', public contracts only':''}</span>`:'')]];
+  main.innerHTML=`<div class="detail"><p class="crumb"><a href="#suppliers">Suppliers</a> / ${esc(f.c)}</p><h2>${esc(f.n)}</h2>
+  <p>${f.s.map(s=>`<span class="tag">${esc(segL(s))}</span>`).join('')}${f.cc?`<span class="tag bad">Controlled from ${esc(f.cc)}</span>`:''}${f.sp?'<span class="tag dd">Defence specialist</span>':''}</p>
+  <dl class="facts">${facts.map(([k,x])=>`<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>
+  ${v?`<section><h3>Capital need: ${esc(S.meta.needs[v.need]||v.need)}</h3><p class="note">${esc(v.desc||'')}${v.prov?' · '+esc(v.prov):''}</p>
+  <dl class="facts"><div><dt>Revenue ${esc(v.yr||'')}</dt><dd>${eur(v.rev)}</dd></div><div><dt>Growth a year</dt><dd>${pct(v.g)}</dd></div><div><dt>EBITDA margin</dt><dd>${v.mg==null?'–':Math.round(v.mg*100)+'%'}</dd></div><div><dt>Net debt / EBITDA</dt><dd>${v.lev==null?'–':v.lev.toFixed(1)+'x'}</dd></div><div><dt>Headcount</dt><dd>${v.hc==null?'–':Math.round(v.hc).toLocaleString('en-GB')}</dd></div><div><dt>Awards, last 12 months</dt><dd>${v.a12??'–'}<span class="sub">${v.ap??'–'} the 12 before</span></dd></div></dl>
+  <ul class="why">${v.why.map(([w,s])=>`<li class="${w>0?'p':'m'}">${w>0?'+':w<0?'−':'·'} ${esc(s)}</li>`).join('')}</ul>${v.risk.length?`<p class="note">Risks: ${v.risk.map(esc).join('; ')}</p>`:''}</section>`:''}
+  <section><h3>Open tenders it could bid for</h3>${open.length?`<div class="scroll"><table class="stack"><thead><tr><th>Deadline</th><th>What</th><th>Buyer</th><th class="num">Fit</th></tr></thead><tbody>${open.map(([t,s])=>`<tr class="go" data-href="#t-${esc(t.ref)}">${deadline(t)}<td class="first"><a href="#t-${esc(t.ref)}">${esc(t.su||t.t.slice(0,80))}</a><span class="sub">${esc(t.t.slice(0,110))}</span></td><td data-l="Buyer">${esc(t.b.slice(0,60))} <span class="tag">${esc(t.bc)}</span></td><td class="num" data-l="Fit">${Math.round(s*100)}%</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">None open today for goods this firm has sold before.</p>'}</section>
+  <section><h3>Recent public awards</h3>${d.awards.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Buyer</th><th>CPV</th><th class="num">Value</th><th>Source</th></tr></thead><tbody>${d.awards.map(a=>`<tr><td class="first">${esc(a[0])}</td><td data-l="Buyer">${esc(a[4])} <span class="tag">${esc(a[5])}</span></td><td data-l="CPV">${esc(a[3])}</td><td class="num" data-l="Value">${eur(a[2])}</td><td data-l="Source">${esc(a[1])}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">No public awards on file: found through filed accounts only.</p>'}</section>
+  ${d.alts.length?`<section><h3>Who else sells the same things</h3><p class="note">Eligible firms with the most similar award history.</p><div class="scroll"><table class="stack"><thead><tr><th>Firm</th><th>Similarity</th><th>Capacity</th></tr></thead><tbody>${d.alts.map(([g,s])=>`<tr><td class="first">${firmLink(g)}</td><td data-l="Similarity"><div class="bar" title="${Math.round(s*100)}%"><i style="width:${Math.round(s*100)}%"></i></div></td><td data-l="Capacity">${stTag(S.byId.get(g)?.st||'unknown')}</td></tr>`).join('')}</tbody></table></div></section>`:''}</div>`;
+  window.scrollTo(0,0);
+}
+// ---------------------------------------------------------------- investor screen
+function investorsView(){
+  const f=F.investors,ql=f.q.toLowerCase().trim();
+  const rows=S.firms.filter(x=>x.inv&&(!f.c||x.c===f.c)&&(!f.seg||x.s.includes(f.seg))&&(!f.need||x.inv.need===f.need)&&(!f.own||x.inv.ok===f.own)&&(!f.fit||x.inv.fit)&&(!ql||x.n.toLowerCase().includes(ql))).sort((a,b)=>NEEDR[a.inv.need]-NEEDR[b.inv.need]||b.inv.ns-a.inv.ns||b.inv.ne-a.inv.ne||(b.inv.rev||0)-(a.inv.rev||0));
+  const p=S.page.investors;
+  const cs=[...new Set(S.firms.filter(x=>x.inv).map(x=>x.c))].sort().map(c=>[c,c]);
+  main.innerHTML=`<form class="filters" role="search" onsubmit="return false">
+  <input type="search" id="i-q" placeholder="Company name" value="${esc(f.q)}" aria-label="Search firms">
+  <select id="i-c" aria-label="Country">${opts(cs,f.c,'Any country')}</select>
+  <select id="i-seg" aria-label="Segment">${opts(Object.entries(S.meta.segments),f.seg,'Any segment')}</select>
+  <select id="i-need" aria-label="Capital need">${opts(Object.entries(S.meta.needs),f.need,'Any capital need')}</select>
+  <select id="i-own" aria-label="Owner">${opts(Object.entries(S.meta.owners),f.own,'Any owner')}</select>
+  <label class="ck"><input type="checkbox" id="i-fit"${f.fit?' checked':''}> Fits a minority growth investor</label></form>
+  <p class="count"><b>${rows.length.toLocaleString('en-GB')}</b> firm${rows.length===1?'':'s'} with filed accounts, highest capital need first</p>
+  ${rows.length?`<div class="scroll"><table class="stack"><thead><tr><th>Firm</th><th>Capital need</th><th class="num">Revenue</th><th class="num">Growth</th><th class="num">Margin</th><th>Owner</th></tr></thead><tbody>${rows.slice((p-1)*PAGE,p*PAGE).map(x=>{const v=x.inv;return `<tr class="go" data-href="#f-${esc(x.id)}"><td class="first">${firmLink(x.id)}</td><td data-l="Capital need"><span class="st ${v.need==='high'?'st-saturated':v.need==='medium'?'st-tight':'st-unknown'}">${esc(S.meta.needs[v.need]||v.need)}</span><span class="sub">${esc((v.why.find(w=>w[0]>0)||[0,''])[1])}</span></td><td class="num" data-l="Revenue">${eur(v.rev)}</td><td class="num" data-l="Growth">${pct(v.g)}</td><td class="num" data-l="Margin">${v.mg==null?'–':Math.round(v.mg*100)+'%'}</td><td data-l="Owner">${esc(S.meta.owners[v.ok]||v.ok)}${v.fit?'<span class="tag dd">Fits</span>':''}</td></tr>`}).join('')}</tbody></table></div>${pager('investors',rows.length)}`:'<p class="empty">No firm matches. Loosen a filter.</p>'}`;
+  bind('i',f,'investors');
+}
+// ---------------------------------------------------------------- wiring
+const ID={t:{q:'t-q',bc:'t-bc',within:'t-within',bidder:'t-bidder',noise:'t-noise'},s:{q:'s-q',c:'s-c',seg:'s-seg',st:'s-st',sp:'s-sp'},i:{q:'i-q',c:'i-c',seg:'i-seg',need:'i-need',own:'i-own',fit:'i-fit'}};
+const VIEWS={tenders:tendersView,suppliers:suppliersView,investors:investorsView};
+let timer;
+function bind(pre,f,view){
+  for(const [k,id] of Object.entries(ID[pre])){const el=document.getElementById(id);if(!el)continue;
+    const ev=el.type==='search'?'input':'change';
+    el.addEventListener(ev,()=>{f[k]=el.type==='checkbox'?el.checked:el.value;S.page[view]=1;save();clearTimeout(timer);timer=setTimeout(()=>{const pos=el.selectionStart;VIEWS[view]();const n=document.getElementById(id);if(n&&n.type==='search'){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}},el.type==='search'?180:0)})}
+}
+main.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pg]');if(b){S.page[b.dataset.pg]+=+b.dataset.d;VIEWS[b.dataset.pg]();main.scrollIntoView();return}
+  const tr=e.target.closest('tr.go');if(tr&&!e.target.closest('a'))location.hash=tr.dataset.href;
+});
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('t-')){setNav('tenders');tenderView(h.slice(2))}
+  else if(h.startsWith('f-')){setNav(F.investors&&document.querySelector('#nav a[aria-current]')?.dataset.v==='investors'?'investors':'suppliers');firmView(h.slice(2))}
+  else{const v=VIEWS[h]?h:'tenders';setNav(v);VIEWS[v]()}
+}
+async function start(){
+  try{
+    const [meta,firms,tenders]=await Promise.all([json('data/meta.json'),json('data/firms.json'),json('data/tenders.json')]);
+    S.meta=meta;S.firms=firms;S.tenders=tenders.sort((a,b)=>a.dl.localeCompare(b.dl));
+    for(const f of firms)S.byId.set(f.id,f);for(const t of tenders)S.byRef.set(t.ref,t);
+    figs();route();window.addEventListener('hashchange',route);
+    setTimeout(()=>loadDetails().catch(()=>{}),1500);
+  }catch(e){main.innerHTML=`<p class="empty">The data files did not load (${esc(e.message)}). Republish the app with its data folder.</p>`}
+}
+start();
+}
+</script>
+</body>
+</html>
