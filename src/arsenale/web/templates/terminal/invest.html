@@ -27,7 +27,7 @@
     {% for k, v in need_labels.items() %}<option value="{{ k }}" {% if fl.need == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
   <label><span class="sr">Accounts</span>
     <select name="accounts"><option value="">With filed accounts</option><option value="all" {% if fl.accounts == 'all' %}selected{% endif %}>Also without accounts</option></select></label>
-  <label class="check"><input type="checkbox" name="fit" value="1" {% if fl.fit == '1' %}checked{% endif %}> <span data-tip="Family or privately held, revenue €5–300m, not controlled from outside the EU/EEA" tabindex="0">Fits a minority investor</span></label>
+  <label class="check"><input type="checkbox" name="fit" value="1" {% if fl.fit == '1' %}checked{% endif %}> <span data-tip="Family-owned, private holding, or no majority owner (listed small caps, shares split in a family); revenue €5–300m, not controlled from outside the EU/EEA" tabindex="0">Fits a minority investor</span></label>
   <label class="check"><input type="checkbox" name="specialist" value="1" {% if fl.specialist == '1' %}checked{% endif %}> Defence specialists</label>
   <input type="hidden" name="control" value="eligible">
   <button class="btn btn-primary" type="submit">Screen</button>

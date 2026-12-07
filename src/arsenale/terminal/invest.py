@@ -12,12 +12,14 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 OWNER_LABELS = {"family": "Family / founder", "holding": "Private holding", "fund": "Fund-backed",
-                "no_control": "No controlling owner", "corporate": "Part of a group", "foreign": "Foreign group",
+                "no_control": "No majority owner", "corporate": "Part of a group", "foreign": "Foreign group",
                 "state": "State", "unknown": "Owner unknown"}
 NEED_LABELS = {"high": "High", "medium": "Medium", "low": "Low", "thin": "Not enough data"}
 SIZE_BANDS = {"micro": (0, 5e6), "small": (5e6, 50e6), "mid": (50e6, 300e6), "large": (300e6, float("inf"))}
 SIZE_LABELS = {"micro": "Under €5m", "small": "€5–50m", "mid": "€50–300m", "large": "Over €300m"}
-FIT_OWNERS = {"family", "holding"}
+# No majority owner: a listed small cap (Euronext Growth Milan) or a firm split among family members.
+# Minority investors buy both; Azimut ASET's first deal, Mare Group, is a listed one.
+FIT_OWNERS = {"family", "holding", "no_control"}
 FIT_SIZE = (5e6, 300e6)
 
 _STATE = re.compile(r"\b(REPUBBLICA|REPUBLIC|REPUBLIQUE|MINISTER|MINISTRY|GOVERNMENT|GOVERNO|STATE OF|ETAT FRAN|"
