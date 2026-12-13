@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, site_tag, firm_cell, segs, status_tag %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block main %}
+{{ subnav('sites') }}
+<section class="audit-head">
+  <div>
+    <p class="crumb"><a href="/terminal/sites?profile={{ prof.id }}">Plant sites</a> / {{ s.region or 'Italy' }}</p>
+    <h1>{{ s.name }}</h1>
+    <p class="muted">
+      {% if s.comune %}{{ s.comune }}, {% endif %}{{ s.province }}{% if s.province and s.region %} · {% endif %}{{ s.region }}
+      · {{ site_origin_labels.get(s.origin, s.origin) }}
+      {% if s.area_ha is not none %} · {{ '%.0f'|format(s.area_ha) }} ha{% endif %}
+      {% if s.osm_url %} · <a href="{{ s.osm_url }}" rel="noopener">OpenStreetMap</a>{% endif %}
+    </p>
+    {% if s.note and not s.sample %}<p class="small muted">{{ s.note }}</p>{% endif %}
+  </div>
+  <div class="actions">{{ site_tag(sc) }}</div>
+</section>
+
+{% if s.sample %}
+<div class="alert alert-warn" role="note"><strong>Fictional site.</strong> Every measurement on this page is invented for the demo. Supplier counts and firms needing room are real.</div>
+{% endif %}
+
+<section aria-labelledby="fit-h">
+  <h2 id="fit-h">What it could take</h2>
+  <div class="table-wrap">
+  <table class="table table-dense">
+    <thead><tr><th>Plant type</th><th>Verdict</th><th class="num">Score</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for f in fits %}
+      <tr{% if f.profile.id == prof.id %} aria-current="true"{% endif %}>
+        <td><a href="/terminal/sites/{{ s.id }}?profile={{ f.profile.id }}">{{ f.profile.label }}</a>{% if f.profile.id == prof.id %} <span class="muted small">shown below</span>{% endif %}</td>
+        <td>{{ site_tag(f) }}</td>
+        <td class="num">{{ f.score|round|int }}</td>
+        <td class="small {{ 'bad' if f.verdict == 'excluded' else '' }}">{{ f.headline }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="hard-h" style="margin:0">
+    <h2 id="hard-h">{{ prof.label }}: hard limits</h2>
+    <table class="table table-dense checks-table">
+      <thead><tr><th>Criterion</th><th class="num">This site</th><th class="num">Needs</th><th></th></tr></thead>
+      <tbody>
+      {% for c in sc.hard %}
+        <tr><td>{{ c.label }}</td><td class="num">{{ c.shown }}</td><td class="num">{{ c.limit }}</td>
+          <td class="v-{{ c.verdict }}">{{ {'pass': 'Pass', 'fail': 'Fails', 'unknown': 'Check'}[c.verdict] }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <h3>How good, among sites that pass</h3>
+    <ul class="plain small kv">
+    {% for c in sc.soft|sort(attribute='weight', reverse=True) %}
+      <li><span>{{ c.label }} <span class="muted">×{{ c.weight|int }}</span></span>
+        <b><span class="share"><b style="width:{{ ((c.utility or 0) * 100)|round(1) }}%"></b></span>{{ c.shown }}</b></li>
+    {% endfor %}
+    </ul>
+    <p class="small muted">Score {{ sc.score|round|int }} of 100{% if sc.known < sc.soft|length %}, with {{ sc.soft|length - sc.known }} criteri{{ 'a' if sc.soft|length - sc.known != 1 else 'on' }} unknown (counted as 0){% endif %}. Limits and weights are screening assumptions in <code>rules/sites.toml</code>.</p>
+  </section>
+
+  <section class="card" aria-labelledby="who-h" style="margin:0">
+    <h2 id="who-h">Who needs room</h2>
+    {% if needs_here %}
+    <p class="small muted">In {{ s.region }}, full or saturated:</p>
+    <ul class="plain small kv">{% for f in needs_here[:6] %}<li><span>{{ firm_cell(f) }}</span><b>{{ status_tag(f.capacity) }}</b></li>{% endfor %}</ul>
+    {% else %}
+    <p class="small muted">No firm in {{ s.region or 'this region' }} shows as full in {% for sg in prof.segments %}{{ segment_labels.get(sg, sg)|lower }}{% if not loop.last %} or {% endif %}{% endfor %}.{% if needs_all %} Elsewhere in Italy: {% for f in needs_all[:4] %}<a href="/terminal/firms/{{ f.id }}">{{ f.name }}</a>{% if f.fin.province %} ({{ f.fin.province }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+    {% endif %}
+
+    <h3>Suppliers already in {{ s.region or 'the region' }}</h3>
+    {% if local %}
+    <p class="small muted">{{ n_local }} firm{{ 's' if n_local != 1 }} selling to defence in {% for sg in prof.segments %}{{ segment_labels.get(sg, sg)|lower }}{% if not loop.last %} or {% endif %}{% endfor %}, by registered office: the local labour pool and supply base.</p>
+    <ul class="plain small kv">{% for f in local %}<li><span>{{ firm_cell(f) }}</span><b class="muted">{{ f.fin.province or '' }}</b></li>{% endfor %}</ul>
+    {% else %}
+    <p class="small muted">None on file. A plant here would bring its supply chain with it, or build one.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="small muted">
+  <p>Measured from open data: OpenStreetMap (land use, substations, rail, motorway junctions, rivers), EEA Natura 2000, ISPRA flood hazard (PAI), ISTAT boundaries and the national seismic classification. Distances are straight-line from the site edge. Before this site goes to a buyer: title and ownership (catasto), the local plan, contamination on brownfield land, actual grid capacity at the substation (ask the network operator), and the comune's view.</p>
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

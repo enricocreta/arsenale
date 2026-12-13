@@ -10,6 +10,7 @@ Files (all in data/, all optional except the registry):
   terminal/exposures.csv          critical inputs per firm, when known        by hand / client
   terminal/input_categories.csv   inputs and their replacement parameters     by hand (ASSUMPTION)
   terminal/trade_exposure.csv     origin shares of Italy's imports per input  geo_stress.py fetch
+  terminal/sites.csv              candidate plant sites, measured             sites/build_sites.py (else sites_SAMPLE.csv)
 
 A firm without an exposure profile gets one inferred from what it sells (SEGMENT_INPUTS), marked
 "inferred" everywhere it shows.
@@ -440,6 +441,15 @@ class Terminal:
                 df[c] += 1
         n = len(self.firms) or 1
         return {c: math.log(n / k) for c, k in df.items()}
+
+    # ---------------------------------------------------------------- sites
+    @cached_property
+    def sites(self):
+        """Candidate plant sites scored against plant profiles (sites.py). Sample data until the pipeline runs."""
+        from .sites import Sites, load_profiles, load_sites
+        sites, sample = load_sites(self.dir / "terminal")
+        profiles, shortlist = load_profiles(os.environ.get("ARSENALE_SITE_PROFILES") or None)
+        return Sites(sites, profiles, self.firms, shortlist, sample)
 
     # ---------------------------------------------------------------- open tenders
     @cached_property

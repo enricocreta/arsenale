@@ -10,6 +10,7 @@ Arsenale answers both:
 - **Capacity terminal** (in progress): maps the Italian and European defence supply base from public procurement records and company filings, and models capacity, backlog and exposure to geographic stress.
 - **Open tenders** (v0.1, working): live defence calls for competition from TED, each matched to the EU firms that have already sold what it buys.
 - **Investor screen** (v0.1, working): ownership, demand momentum and a capital-need verdict for defence SMEs, with one-page tear sheets.
+- **Plant sites** (v0.1, sample data until the pipeline runs): Italian brownfield and industrial land scored for four kinds of defence plant, joined with the firms that are out of capacity and the suppliers already in each region.
 
 Built in Python (FastAPI, pandas), with an HTML front end and an Excel report output.
 
@@ -23,6 +24,8 @@ Built in Python (FastAPI, pandas), with an HTML front end and an Excel report ou
 - [x] Investor screen and tear sheets
 - [ ] Tender alerts per supplier list; Italian calls from ANAC; EDF calls
 - [ ] Calibration of requalification times and EU-sourcing premiums with buyers
+- [x] Plant sites: scoring engine, plant profiles, open-data pipeline (OSM, Natura 2000, ISPRA, ISTAT)
+- [ ] Plant sites: first real run (Lombardia, Lazio, Puglia), former military land from disposal lists, calibration of profiles with plant engineers
 
 ## Content Check (v0.1)
 
@@ -124,6 +127,7 @@ Supplier capacity intelligence for supply-chain teams. It answers three question
 - **Stress test:** block one or more countries for 1–12 months. You see how many firms lose output and what binds, plus every affected firm with its monthly output and the demand that slips. It can be filtered by segment, country, or your own supplier list.
 - **Open tenders:** open defence calls on TED (defence directive, or military CPV groups), soonest deadline first. Each one lists the EU/EEA firms that have won awards for the same CPV classes, ranked by fit and by how many such awards they won, with their capacity status. Filter by buyer country, deadline, or "firms from IT" to see where Italian suppliers could bid. Every firm page shows the open tenders it fits.
 - **Investor screen:** firms ranked by capital need (orders beyond capacity, order book in years of revenue, capex against peers, award momentum, leverage), with the owner type and a one-page tear sheet per firm.
+- **Plant sites:** pick a plant type (propellant and energetics, ammunition loading, armoured vehicle assembly, missile and electronics assembly) and see which sites pass its hard limits, ranked by a weighted score, with the reason each one fails or its weakest point. Next to the ranking: the Italian firms in that segment that are full or saturated (the buyers of a site), and on each site page, the defence suppliers already in its region. See [Plant sites](#plant-sites-pipelinessites) for the data.
 - **My suppliers:** upload your supplier list (name or VAT, optionally country and spend). Each line is matched to the registry, and you see saturated suppliers, foreign-controlled suppliers, and your spend exposed under a shock. Unmatched suppliers are listed so you can see the gaps. Lists stay in the local database.
 
 What the numbers are, and aren't:
@@ -158,6 +162,37 @@ python pipelines/registry/ted_tenders.py          # writes data/terminal/tenders
 ```
 
 How a firm is matched to a tender: the tender's CPV codes are cut to their meaningful prefix (trailing zeros dropped) and matched both ways against the 5-digit classes of the firm's past awards, so a call for `35300000` fits a firm that sold `35330` ammunition. Each class is weighted by how rare it is among firms (IDF); a firm fits when it covers at least half the tender's weight. Frameworks listing more than 12 classes, and qualification systems open for over a year, are hidden by default because they fit almost everyone. A fit says the firm has sold these goods before, not that it holds the clearance or certification the call requires. Italian defence buyers publish little on TED, so Italian calls are under-represented.
+
+## Plant sites (`pipelines/sites/`)
+
+The Sites screen runs on `data/terminal/sites_SAMPLE.csv` (20 fictional sites, every value invented) until `data/terminal/sites.csv` exists. Build it from open data:
+
+```bash
+pip install -e '.[sites]'
+python pipelines/sites/build_sites.py --regions IT-25 IT-62 IT-75 \
+  --natura2000 Natura2000_end2024.gpkg \
+  --flood-p3 P3.shp --flood-p2 P2.shp --flood-p1 P1.shp \
+  --istat Limiti01012025_g --seismic classificazione_sismica.csv \
+  --manual data/terminal/sites_manual.csv
+```
+
+| Layer | Source | Notes |
+|---|---|---|
+| Candidate land, homes, substations, rail, motorway junctions, rivers | [OpenStreetMap](https://www.openstreetmap.org) via Overpass | Fetched by the script, cached in `data/raw/osm/`. Candidates are `landuse=brownfield`, plus `landuse=industrial` with `--industrial` (occupancy unknown: marked). |
+| Natura 2000 | [EEA](https://www.eea.europa.eu) end-of-year GeoPackage | Optional; blank means "check data". |
+| Flood hazard | [ISPRA IdroGEO](https://idrogeo.isprambiente.it), PAI mosaic, one file per scenario | Optional. |
+| Comune, province, region | [ISTAT](https://www.istat.it) administrative boundaries | Optional; without it the region comes from the region code. |
+| Seismic zone | Protezione Civile classification by comune | CSV with the ISTAT comune code and the zone. |
+| Former military land | Agenzia del Demanio / Difesa disposal lists | By hand: `name, lat, lon, area_ha, origin, ref, note`. |
+
+Plant profiles live in `rules/sites.toml`: hard limits a site must meet, and weighted soft criteria. **Every number in it is a screening assumption.** Safety distances for explosives depend on the quantity and class stored (TULPS, Seveso III); the profiles only sort land worth a look from land that isn't, and need calibrating with plant engineers.
+
+What the screen is, and isn't:
+
+- A missing layer marks a site "check data". It is never shortlisted on missing data, and unknown soft values score 0.
+- Distances are straight-line from the site edge, within the regions fetched. Run neighbouring regions together for sites near a border.
+- Suppliers per region use each firm's registered office (AIDA), which is not always where it builds.
+- A shortlisted site still needs a title check, the local plan, a contamination survey on brownfield land, real grid capacity from the network operator, and the comune's view.
 
 ## Public supplier registry (`pipelines/registry/`)
 
@@ -200,6 +235,7 @@ These need `pip install -e '.[pipelines]'`.
 - Client bills of materials stay private to that client's deployment. Nothing from them feeds a shared dataset.
 - The shared supplier graph is built from public sources only.
 - No brokering of arms, and no public maps of supply chokepoints.
+- Plant sites scores candidate land only. Working military land is never a candidate, existing plants are never listed as sites, and the screen says nothing about protecting or attacking a facility.
 
 ## Disclaimer
 
