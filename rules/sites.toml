@@ -1,0 +1,99 @@
+# Plant profiles for the Sites screen: what a new defence plant needs from a piece of land.
+#
+# EVERY NUMBER HERE IS A SCREENING ASSUMPTION, not a legal or engineering requirement.
+# Safety distances for explosives depend on the quantity and hazard class stored (TULPS and its
+# implementing rules, the Seveso III directive for establishments above its thresholds). The
+# distances below only sort land worth a look from land that isn't. Calibrate them with plant
+# engineers before showing a ranking to a buyer.
+#
+# [profiles.X.hard]  limits a site must meet. A site that misses one is excluded; a site whose value
+#                    is unknown is marked "check data" and never shortlisted.
+#   area_ha        at least     usable area, hectares
+#   residential_m  at least     metres from the site edge to the nearest residential land
+#   natura2000_m   at least     metres to the nearest Natura 2000 site (0 = inside one)
+#   flood          at most      flood hazard class: none, P1 (low), P2 (medium), P3 (high)
+#   seismic_zone   at least     national seismic zone: 1 (highest hazard) to 4 (lowest)
+#   substation_km  at most      km to the nearest substation at 132 kV or more
+#   rail_km        at most      km to the nearest railway line
+#   motorway_km    at most      km to the nearest motorway junction
+#   water_km       at most      km to the nearest river or canal
+#
+# [profiles.X.soft]  how good a site is, among those that pass. name = [weight, good, bad]: the value
+#                    scores 1 at "good" or better, 0 at "bad" or worse, linearly in between. Unknown
+#                    values score 0, so missing data never helps a site.
+#   cluster        firms in the same region already selling to defence in the profile's segments
+#
+# A site scoring 70 or more out of 100 that passes every hard limit is shortlisted.
+
+shortlist = 70
+
+[profiles.energetics]
+label = "Propellant and energetics"
+segments = ["weapons_ammunition"]
+summary = "Nitrocellulose, propellant and explosives filling. Needs the most land and the widest distance from homes; process water and heavy power."
+[profiles.energetics.hard]
+area_ha = 40
+residential_m = 1500
+natura2000_m = 1000
+flood = "P1"
+seismic_zone = 2
+substation_km = 20
+[profiles.energetics.soft]
+residential_m = [3, 3000, 1500]
+substation_km = [2, 3, 20]
+rail_km = [2, 2, 25]
+water_km = [2, 2, 15]
+natura2000_m = [1, 5000, 1000]
+motorway_km = [1, 5, 40]
+cluster = [1, 8, 0]
+
+[profiles.ammunition]
+label = "Ammunition loading and assembly"
+segments = ["weapons_ammunition"]
+summary = "Shell bodies, loading, assembly and packing. Large site, wide safety distance, rail for outbound volumes."
+[profiles.ammunition.hard]
+area_ha = 20
+residential_m = 1000
+natura2000_m = 500
+flood = "P1"
+seismic_zone = 2
+substation_km = 25
+[profiles.ammunition.soft]
+residential_m = [3, 2000, 1000]
+rail_km = [3, 2, 25]
+substation_km = [2, 3, 25]
+motorway_km = [2, 5, 40]
+natura2000_m = [1, 3000, 500]
+cluster = [2, 10, 0]
+
+[profiles.vehicles]
+label = "Armoured vehicle assembly"
+segments = ["military_vehicles"]
+summary = "Hull welding, assembly and test track. Needs flat land, rail and motorway access, and a skilled metalworking labour pool."
+[profiles.vehicles.hard]
+area_ha = 15
+residential_m = 200
+flood = "P2"
+substation_km = 25
+[profiles.vehicles.soft]
+rail_km = [3, 1, 20]
+motorway_km = [3, 3, 30]
+cluster = [3, 15, 0]
+substation_km = [1, 5, 25]
+area_ha = [1, 40, 15]
+residential_m = [1, 800, 200]
+
+[profiles.electronics]
+label = "Missile and electronics assembly"
+segments = ["military_electronics", "aerospace", "instruments_optics"]
+summary = "Clean-room assembly, integration and test of guided systems and sensors. Small footprint; the labour pool and supplier base matter most."
+[profiles.electronics.hard]
+area_ha = 3
+flood = "P2"
+seismic_zone = 2
+[profiles.electronics.soft]
+cluster = [4, 25, 0]
+motorway_km = [2, 3, 30]
+substation_km = [2, 3, 20]
+residential_m = [1, 500, 100]
+area_ha = [1, 10, 3]

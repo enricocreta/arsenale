@@ -445,6 +445,79 @@ def register(app: FastAPI, tpl: Jinja2Templates, t: Terminal, rules: Rules, regi
                 "spread": spread, "months_median": statistics.median([s_.months_impaired for _, s_ in hit]) if hit else 0,
                 "worst_median": statistics.median(worst) if worst else 1.0}
 
+    # ---------------------------------------------------------------- sites
+    from ..terminal.sites import CRITERIA, ORIGIN_LABELS, VERDICT_LABELS, limits
+    env.globals.update(site_origin_labels=ORIGIN_LABELS, site_verdict_labels=VERDICT_LABELS)
+
+    def site_filters(request: Request) -> dict:
+        q = request.query_params
+        fl = {k: q.get(k, "") for k in ("q", "region", "origin", "min_ha", "show")}
+        fl["profile"] = q.get("profile", "") if q.get("profile", "") in t.sites.profiles else next(iter(t.sites.profiles))
+        return fl
+
+    def run_sites(fl: dict):
+        x = t.sites
+        return x.screen(x.profiles[fl["profile"]], region=fl["region"], origin=fl["origin"], q=fl["q"],
+                        min_ha=_num(fl["min_ha"]), show=fl["show"])
+
+    def _num(v: str) -> float | None:
+        try:
+            return float(v) if v else None
+        except ValueError:
+            return None
+
+    @app.get("/terminal/sites", response_class=HTMLResponse)
+    def sites(request: Request, page: int = 1):
+        x = t.sites
+        fl = site_filters(request)
+        prof = x.profiles[fl["profile"]]
+        found = run_sites(fl)
+        page = max(1, page)
+        return tpl.TemplateResponse(request, "terminal/sites.html", base_ctx() | {
+            "fl": fl, "x": x, "prof": prof, "rows": found[(page - 1) * PAGE: page * PAGE], "total": len(found),
+            "page": page, "pages": max(1, (len(found) - 1) // PAGE + 1),
+            "qs": urlencode([(k, v) for k, v in fl.items() if v]), "summary": x.summary(prof, fl["region"]),
+            "needs": x.needs_room(prof), "site_regions": x.regions(), "limits": limits(prof),
+            "origins": sorted({s.origin for s in x.sites})})
+
+    @app.get("/terminal/sites.csv")
+    def sites_csv(request: Request):
+        fl = site_filters(request)
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        names = list(CRITERIA)
+        w.writerow(["id", "name", "region", "province", "comune", "lat", "lon", "origin", "osm", "profile", "verdict",
+                    "score", "reason"] + names + ["substation_kv", "sample"])
+        def val(r, n: str):
+            if n == "cluster":
+                return r.cluster
+            if n == "flood":
+                return r.site.flood
+            v = r.site.value(n)
+            return "" if v is None else v
+
+        for r in run_sites(fl):
+            s = r.site
+            w.writerow([s.id, s.name, s.region, s.province, s.comune, s.lat or "", s.lon or "", s.origin, s.osm_url,
+                        r.profile.id, r.verdict, r.score, r.headline] + [val(r, n) for n in names]
+                       + [s.substation_kv or "", "yes" if s.sample else ""])
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="arsenale_sites_{fl["profile"]}.csv"'})
+
+    @app.get("/terminal/sites/{site_id}", response_class=HTMLResponse)
+    def site(request: Request, site_id: str, profile: str = ""):
+        x = t.sites
+        s = x.by_id.get(site_id)
+        if not s:
+            raise HTTPException(404, "No site with that id.")
+        prof = x.profiles.get(profile) or next(iter(x.profiles.values()))
+        sc = x.score(s, prof)
+        local = x.suppliers(s.region, prof)
+        local.sort(key=lambda f: (not f.defence_specialist, -(f.signals.revenue_eur or 0), -f.awards))
+        return tpl.TemplateResponse(request, "terminal/site.html", base_ctx() | {
+            "s": s, "x": x, "prof": prof, "sc": sc, "fits": x.fits(s), "local": local[:12], "n_local": len(local),
+            "needs_here": x.needs_room(prof, s.region), "needs_all": x.needs_room(prof)})
+
     # ---------------------------------------------------------------- supplier lists
     def lists_page(request: Request, error: str = "", status: int = 200):
         return tpl.TemplateResponse(request, "terminal/lists.html", base_ctx() | {

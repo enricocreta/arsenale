@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "terminal/_macros.html" import subnav, pager, site_tag, site_cell, firm_cell, status_tag %}
+{% block title %}Plant sites{% endblock %}
+{% block main %}
+{{ subnav('sites') }}
+<section class="intro">
+  <h1>Where could a new defence plant go?</h1>
+  <p class="lead">Brownfield and industrial land in Italy, measured against what each kind of plant needs: area, distance from homes and protected areas, flood and seismic hazard, power, rail and road, and the defence suppliers already in the region. Firms that are out of room are the buyers.</p>
+</section>
+
+{% if x.sample %}
+<div class="alert alert-warn" role="note"><strong>Sample sites.</strong> These {{ x.sites|length }} sites are fictional and every measurement is invented, so the screen can be shown before real data is loaded. Supplier counts and firms needing room are real. Build real sites from open data with <code>python pipelines/sites/build_sites.py</code>.</div>
+{% endif %}
+
+<nav class="profiles" aria-label="Plant type">
+{% for pid, p in x.profiles.items() %}
+  <a href="/terminal/sites?profile={{ pid }}{% if fl.region %}&region={{ fl.region|urlencode }}{% endif %}" {% if pid == fl.profile %}aria-current="page"{% endif %}>{{ p.label }}</a>
+{% endfor %}
+</nav>
+<p class="profile-note small muted">{{ prof.summary }} Hard limits: {{ limits|join('; ') }}. These are screening assumptions (<code>rules/sites.toml</code>), not legal distances.</p>
+
+<dl class="figures figures-terminal">
+  <div><dt>Shortlist</dt><dd>{{ summary.counts.shortlist or 0 }}</dd><dd class="sub">pass every limit, score {{ x.shortlist|int }}+</dd></div>
+  <div><dt>Possible</dt><dd>{{ summary.counts.possible or 0 }}</dd><dd class="sub">pass, with a weak point</dd></div>
+  <div><dt>Check data</dt><dd>{{ summary.counts.check or 0 }}</dd><dd class="sub">a layer is missing</dd></div>
+  <div><dt>Excluded</dt><dd>{{ summary.counts.excluded or 0 }}</dd>
+    <dd class="sub">{% for label, n in summary.why[:2] %}{{ label|lower }} {{ n }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</dd></div>
+</dl>
+
+<section class="card" aria-labelledby="need-h">
+  <h2 id="need-h">Who needs room</h2>
+  {% if needs %}
+  <p class="small muted">{{ needs|length }} Italian firm{{ 's' if needs|length != 1 }} in {% for sg in prof.segments %}{{ segment_labels.get(sg, sg)|lower }}{% if not loop.last %} or {% endif %}{% endfor %} {{ 'are' if needs|length != 1 else 'is' }} full or saturated, or say so in the annual report. They are the buyers of a ready site.</p>
+  <ul class="plain small kv">
+  {% for f in needs[:6] %}
+    <li><span>{{ firm_cell(f) }}</span><b>{{ status_tag(f.capacity) }} <span class="muted">{{ f.fin.province or '' }}</span></b></li>
+  {% endfor %}
+  </ul>
+  {% if needs|length > 6 %}<p class="small"><a href="/terminal?segment={{ prof.segments[0] }}&country=IT&status=saturated">See all in Find suppliers</a></p>{% endif %}
+  {% else %}
+  <p class="small muted">No Italian firm in {% for sg in prof.segments %}{{ segment_labels.get(sg, sg)|lower }}{% if not loop.last %} or {% endif %}{% endfor %} shows as full yet. Capacity needs filed accounts (AIDA) and a backlog; most firms don't have both on file, so this is a floor.</p>
+  {% endif %}
+</section>
+
+<form class="filters" action="/terminal/sites" method="get" role="search">
+  <input type="hidden" name="profile" value="{{ fl.profile }}">
+  <label class="f-q"><span class="sr">Name, comune or province</span><input type="search" name="q" value="{{ fl.q }}" placeholder="Name, comune or province"></label>
+  <label><span class="sr">Region</span>
+    <select name="region"><option value="">All regions</option>
+    {% for r, n in site_regions %}<option value="{{ r }}" {% if fl.region == r %}selected{% endif %}>{{ r }} ({{ n }})</option>{% endfor %}</select></label>
+  <label><span class="sr">Land type</span>
+    <select name="origin"><option value="">Any land</option>
+    {% for o in origins %}<option value="{{ o }}" {% if fl.origin == o %}selected{% endif %}>{{ site_origin_labels.get(o, o) }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Minimum area</span>
+    <select name="min_ha"><option value="">Any area</option>
+    {% for h in ('5', '10', '20', '40', '80') %}<option value="{{ h }}" {% if fl.min_ha == h %}selected{% endif %}>{{ h }} ha or more</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="show" value="all" {% if fl.show == 'all' %}checked{% endif %}> Show excluded</label>
+  <button class="btn btn-primary" type="submit">Filter</button>
+  {% if fl.q or fl.region or fl.origin or fl.min_ha or fl.show %}<a class="link-btn" href="/terminal/sites?profile={{ fl.profile }}">Reset</a>{% endif %}
+</form>
+
+<div class="result-head">
+  <p><strong>{{ total }}</strong> site{{ 's' if total != 1 }} for {{ prof.label|lower }} · best first</p>
+  <span class="actions"><a class="btn" href="/terminal/sites.csv?{{ qs }}">Download CSV</a></span>
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="table table-dense tt">
+  <thead><tr>
+    <th>Site</th>
+    <th>Verdict</th>
+    <th class="num" title="Weighted score over the soft criteria, 0–100. Unknown values count as 0.">Score</th>
+    <th class="num">Area</th>
+    <th class="num" title="From the site edge to the nearest residential land">Homes</th>
+    <th class="num" title="Nearest substation at 132 kV or more">Power</th>
+    <th class="num">Rail</th>
+    <th title="Flood hazard class (ISPRA PAI) and national seismic zone">Hazard</th>
+    <th class="num" title="Firms in the region already selling to defence in this plant's segments, by registered office">Suppliers</th>
+    <th>Why</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}{% set s = r.site %}
+    <tr>
+      <td>{{ site_cell(s, fl.profile) }}</td>
+      <td>{{ site_tag(r) }}</td>
+      <td class="num">{{ r.score|round|int }}</td>
+      <td class="num">{{ '%.0f'|format(s.area_ha) if s.area_ha is not none else '–' }}<span class="sub">ha</span></td>
+      <td class="num">{{ '{:,.0f}'.format(s.residential_m) if s.residential_m is not none else '–' }}<span class="sub">m</span></td>
+      <td class="num">{{ '%.1f'|format(s.substation_km) if s.substation_km is not none else '–' }}<span class="sub">km{% if s.substation_kv %} · {{ s.substation_kv|int }} kV{% endif %}</span></td>
+      <td class="num">{{ '%.1f'|format(s.rail_km) if s.rail_km is not none else '–' }}<span class="sub">km</span></td>
+      <td class="small">{{ s.flood if s.flood and s.flood != 'none' else ('no flood' if s.flood == 'none' else 'flood ?') }}<span class="sub">{{ 'zone %d'|format(s.seismic_zone) if s.seismic_zone else 'seismic ?' }}</span></td>
+      <td class="num">{{ r.cluster }}</td>
+      <td class="small {{ 'bad' if r.verdict == 'excluded' else '' }}">{{ r.headline }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pager(page, pages, '/terminal/sites', qs) }}
+{% else %}
+<p class="muted">No site matches. Loosen a filter, or tick "Show excluded" to see why sites fail.</p>
+{% endif %}
+
+<section class="small muted">
+  <h2 class="small">How sites are scored</h2>
+  <p>A site must meet every hard limit of the plant type; a missing measurement marks it "check data", never "shortlist". Among the rest, each soft criterion scores from 0 to 1 between a "bad" and a "good" value and is weighted; unknown values score 0, so missing data never helps a site. "Why" names the limit a site fails, or the criterion that costs it the most points. Supplier counts use each firm's registered office (AIDA), which is not always where it builds.</p>
+  <p>Candidates are OpenStreetMap brownfield land, industrial land where loaded, and former military land added by hand from official disposal lists. Working military land is never a candidate. A site that scores well still needs a title check, the local plan (PRG/PGT), and a conversation with the comune before anyone calls it available.</p>
+</section>
+{% endblock %}
+{% block foot %}{% include "terminal/_foot.html" %}{% endblock %}

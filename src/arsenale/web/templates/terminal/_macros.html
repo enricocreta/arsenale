@@ -5,6 +5,7 @@
   <a href="/terminal/lists" {% if active == 'lists' %}aria-current="page"{% endif %}>My suppliers</a>
   <a href="/terminal/tenders" {% if active == 'tenders' %}aria-current="page"{% endif %}>Open tenders</a>
   <a href="/terminal/invest" {% if active == 'invest' %}aria-current="page"{% endif %}>Investor screen</a>
+  <a href="/terminal/sites" {% if active == 'sites' %}aria-current="page"{% endif %}>Plant sites</a>
 </nav>
 {% endmacro %}
 
@@ -117,4 +118,16 @@
 
 {% macro tender_value(x) %}
 {% if x.value %}{% if x.currency == 'EUR' %}{{ x.value|short }}{% else %}{{ '{:,.0f}'.format(x.value) }} {{ x.currency }}{% endif %}{% else %}<span class="muted">–</span>{% endif %}
+{% endmacro %}
+
+{% macro site_tag(sc) %}
+<span class="tag tag-site-{{ sc.verdict }}" data-tip="{% if sc.reasons %}{{ sc.reasons|join('. ') }}.{% else %}Passes every hard limit for {{ sc.profile.label|lower }}. Scores {{ sc.score|round|int }} out of 100.{% endif %}" tabindex="0">{{ site_verdict_labels[sc.verdict] }}</span>
+{% endmacro %}
+
+{% macro site_cell(s, profile) %}
+<a class="firm" href="/terminal/sites/{{ s.id }}?profile={{ profile }}">{{ s.name }}</a>
+<span class="firm-meta">
+  <span class="small muted">{% if s.comune %}{{ s.comune }}, {% endif %}{{ s.province or s.region }}</span>
+  <span class="tag tag-quiet tag-light">{{ site_origin_labels.get(s.origin, s.origin) }}</span>
+</span>
 {% endmacro %}
