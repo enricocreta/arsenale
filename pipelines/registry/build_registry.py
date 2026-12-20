@@ -29,6 +29,27 @@ from arsenale.registry import Registry, norm_name, norm_vat  # noqa: E402
 
 INDUSTRIAL_SHARE = 1 / 3   # same cut as ted_winners.py
 
+# Cities, provinces and regions buy pistols, ammunition and uniforms for their local police and game
+# wardens under the same CPV codes as an army. Those sales are not defence demand, and the firms that make
+# them (gun shops, tailors, shooting clubs) are not the defence supply base. A firm whose buyers are all
+# local government, and that never won a defence award on TED, is left out. ANAC gives a firm's top
+# three buyers, so a firm with a defence buyer further down its list is left out too: rare, and visible
+# in the count this script prints.
+LOCAL_BUYER = re.compile(r"\b(COMUNE|PROVINCIA|PROVINCIALE|CITTA'? METROPOLITANA|REGIONE|UNIONE DEI COMUNI|"
+                         r"COMUNITA'? MONTANA|ROMA CAPITALE|MUNICIPIO|POLIZIA LOCALE|ENTE PARCO|PARCO NAZIONALE|"
+                         r"PARCO REGIONALE|UNITA'? SANITARIA|AZIENDA SANITARIA|ASL)\b", re.I)
+NATIONAL_FORCE = re.compile(r"CARABINIERI|ESERCITO|MARINA|AERONAUTICA|DIFESA|GUARDIA DI FINANZA|POLIZIA DI STATO|"
+                            r"VIGILI DEL FUOCO|ARMAMENTI", re.I)
+# A winner that is a public body or a club, not a company: a regiment, a command, a shooting-range section.
+NOT_A_COMPANY = re.compile(r"\b(REGGIMENTO|COMANDO|BRIGATA|BATTAGLIONE|STORMO|MINISTERO|TIRO A SEGNO|T\.S\.N\.|"
+                           r"ASSOCIAZIONE SPORTIVA|A\.S\.D\.|UNIVERSITA'?|POLITECNICO)(\W|$)", re.I)
+
+
+def local_only(top_buyers: str | None) -> bool:
+    """True when every listed buyer is a city, province or region, not a national force."""
+    buyers = [b for b in (top_buyers or "").split(";") if b.strip()]
+    return bool(buyers) and all(LOCAL_BUYER.search(b) and not NATIONAL_FORCE.search(b) for b in buyers)
+
 # Longest prefix wins. Component categories match data/categories.csv.
 CPV_CATEGORY = {
     "302": "computing", "30213": "computing", "30231": "displays",
@@ -205,9 +226,24 @@ def main() -> int:
     book = {r["codice_fiscale"].zfill(11): r for r in read_terminal("backlog_IT.csv")}
     ted_vats = {norm_vat(r["vat"]) for r in ted if r["vat"]}
     dropped: list[str] = []
+    not_company: list[str] = []
+    local: list[str] = []
+
+    def known(name: str, country: str, vat: str | None) -> bool:
+        """Already in the registry from TED, by VAT or by name."""
+        v = norm_vat(vat) if vat else None
+        v = "IT" + piva2cf[v] if v in piva2cf else v
+        return bool((v and v in alias) or f"{norm_name(html.unescape(html.unescape(name)).strip())}|{country}" in alias)
+
     for r in read("anac_defence.csv"):
         if not r["country"] or PLACEHOLDER.search(r["name"]):
             continue  # foreign firms in ANAC carry no country field; placeholder winners are data-entry stubs
+        if NOT_A_COMPANY.search(r["name"]):
+            not_company.append(r["name"])
+            continue
+        if local_only(r.get("top_buyers")) and not known(r["name"], r["country"], r["vat"] or None):
+            local.append(r["name"])
+            continue
         # "supply" alone would let in electricity, food and meal-voucher suppliers: require that a real
         # share of the firm's defence awards is industrial
         bl = book.get((r.get("tax_code") or "").zfill(11))
@@ -220,6 +256,10 @@ def main() -> int:
 
     if dropped:
         print(f"dropped {len(dropped)} large non-defence public suppliers, e.g. {', '.join(dropped[:4])}")
+    if local:
+        print(f"dropped {len(local)} firms that sell only to cities, provinces and regions, e.g. {', '.join(local[:4])}")
+    if not_company:
+        print(f"dropped {len(not_company)} winners that are public bodies or clubs, e.g. {', '.join(not_company[:4])}")
     enrich = {e["key"]: e for e in read("enrichment.csv")}
     out = []
     for key, f in firms.items():

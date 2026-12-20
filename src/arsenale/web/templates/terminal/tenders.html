@@ -23,7 +23,7 @@
     <select name="bidder"><option value="">Firms from any country</option>
     {% for c, n in countries %}<option value="{{ c }}" {% if fl.bidder == c %}selected{% endif %}>Firms from {{ c }}</option>{% endfor %}</select></label>
   <label class="check"><input type="checkbox" name="directive" value="1" {% if fl.directive == '1' %}checked{% endif %}> <span data-tip="Procured under Directive 2009/81/EC: military equipment and sensitive security contracts" tabindex="0">Defence directive only</span></label>
-  <label class="check"><input type="checkbox" name="show" value="all" {% if fl.show == 'all' %}checked{% endif %}> <span data-tip="Frameworks listing more than 12 CPV classes, and qualification systems open for over a year. They fit almost every firm." tabindex="0">Include catch-all frameworks ({{ n_noise }})</span></label>
+  <label class="check"><input type="checkbox" name="show" value="all" {% if fl.show == 'all' %}checked{% endif %}> <span data-tip="Frameworks listing more than 12 CPV classes, qualification systems open for over a year, and notices with only broad non-military codes such as 'repair services'. They fit almost every firm." tabindex="0">Include catch-all and generic notices ({{ n_noise }})</span></label>
   <button class="btn btn-primary" type="submit">Filter</button>
   {% if fl.q or fl.country or fl.within or fl.bidder or fl.directive or fl.show %}<a class="link-btn" href="/terminal/tenders">Reset</a>{% endif %}
 </form>
@@ -48,7 +48,7 @@
       <td class="nowrap">{{ deadline(x, as_of) }}</td>
       <td><a class="firm" href="/terminal/tenders/{{ x.ref }}">{{ x.subject or x.title[:80] }}</a>
         {% if x.defence_directive %}<span class="tag tag-quiet" title="Directive 2009/81/EC">Defence directive</span>{% endif %}
-        {% if r.noise %}<span class="tag tag-st-unknown">{{ 'Catch-all framework' if x.broad else 'Standing qualification' }}</span>{% endif %}
+        {% if r.noise %}<span class="tag tag-st-unknown">{{ r.noise }}</span>{% endif %}
         <span class="sub" lang="">{{ x.title|truncate(140) }}</span></td>
       <td class="small">{{ x.buyer|truncate(60) }} <span class="cc">{{ x.buyer_country }}</span></td>
       <td class="num">{{ tender_value(x) }}</td>

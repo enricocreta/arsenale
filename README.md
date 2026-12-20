@@ -157,9 +157,11 @@ Refresh the open tenders (TED, a minute or two):
 python pipelines/registry/ted_tenders.py          # writes data/terminal/tenders.csv
 ```
 
-How a firm is matched to a tender: the tender's CPV codes are cut to their meaningful prefix (trailing zeros dropped) and matched both ways against the 5-digit classes of the firm's past awards, so a call for `35300000` fits a firm that sold `35330` ammunition. Each class is weighted by how rare it is among firms (IDF); a firm fits when it covers at least half the tender's weight. Frameworks listing more than 12 classes, and qualification systems open for over a year, are hidden by default because they fit almost everyone. A fit says the firm has sold these goods before, not that it holds the clearance or certification the call requires. Italian defence buyers publish little on TED, so Italian calls are under-represented.
+How a firm is matched to a tender: the tender's CPV codes are cut to their meaningful prefix (trailing zeros dropped) and matched both ways against the 5-digit classes of the firm's past awards, so a call for `35300000` fits a firm that sold `35330` ammunition. Each tender code is weighted by how many firms it matches, `log(firms / firms matched)`, so a generic code such as `50000000` repair services weighs little and a specific one such as `35331` cartridges weighs a lot. A firm fits when it covers at least half the tender's weight. Hidden by default, because they fit almost everyone: frameworks listing more than 12 classes, qualification systems open for over a year, and notices with only division-level, non-military codes (repairs, construction, software). A fit says the firm has sold these goods before, not that it holds the clearance or certification the call requires. Italian defence buyers publish little on TED, so Italian calls are under-represented.
 
 ## Public supplier registry (`pipelines/registry/`)
+
+Who counts as a supplier: cities, provinces and regions buy pistols, ammunition and uniforms for local police and game wardens under the same CPV codes as an army. An ANAC winner whose top buyers are all local government, and that never won a defence award on TED, is left out (gun shops, tailors, shooting clubs). So are winners that are public bodies or clubs rather than companies (regiments, commands, universities, shooting-range sections). A name with "armeria" is a reseller. `build_registry.py` prints how many it dropped.
 
 ```bash
 python pipelines/registry/ted_winners.py          # EU: TED defence contract awards (eForms, late 2023 on)

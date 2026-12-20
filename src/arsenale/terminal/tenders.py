@@ -14,6 +14,7 @@ File: data/terminal/tenders.csv, from pipelines/registry/ted_tenders.py. Optiona
 from __future__ import annotations
 
 import csv
+import math
 import statistics
 from dataclasses import dataclass
 from datetime import date
@@ -22,6 +23,7 @@ from pathlib import Path
 BROAD = 12          # a notice with more CPV classes than this is a catch-all framework, not a buying signal
 STANDING = 365      # a deadline further away than this is a qualification system or a long DPS
 MIN_FIT = 0.5       # share of the tender's (weighted) codes a firm must have sold
+MILITARY = ("353", "354", "355", "356", "357")   # weapons, vehicles, ships, aircraft, electronics (military)
 PROCEDURES = {"open": "Open", "restricted": "Restricted", "neg-w-call": "Negotiated", "comp-dial": "Competitive dialogue",
               "innovation": "Innovation partnership", "neg-wo-call": "Negotiated without call", "oth-single": "Other",
               "oth-mult": "Other"}
@@ -61,6 +63,24 @@ class Tender:
     @property
     def broad(self) -> bool:
         return len({c[:5] for c in self.cpv}) > BROAD
+
+    @property
+    def generic(self) -> bool:
+        """Only division-level codes, the top of the CPV tree ('50000000' repair services, '45000000'
+        construction, '48000000' software): a firm that ever did repairs 'fits', so the match says nothing
+        about who should bid. Military divisions are never generic."""
+        return bool(self.classes) and all(len(k) == 3 and k.endswith("0") and not k.startswith(MILITARY)
+                                          for k in self.classes)
+
+    def noise(self, as_of: date) -> str:
+        """Why the tender is hidden by default, or '' when it is a real buying signal."""
+        if self.broad:
+            return "Catch-all framework"
+        if self.standing(as_of):
+            return "Standing qualification"
+        if self.generic:
+            return "Generic codes only"
+        return ""
 
     @property
     def url(self) -> str:
@@ -118,15 +138,17 @@ def _hits(k: str, firm_cpv) -> bool:
     return False
 
 
-def weights(t: Tender, idf: dict[str, float]) -> dict[str, float]:
-    """IDF per tender class. A generic class (353) takes the rarest specific class under it; a class no
-    firm ever sold takes the median, so it still counts against the fit."""
-    med = statistics.median(idf.values()) if idf else 1.0
-    out = {}
-    for k in t.classes:
-        under = [v for c, v in idf.items() if c.startswith(k)]
-        out[k] = max(under) if under else med
-    return out
+def weights(t: Tender, df, n: int) -> dict[str, float]:
+    """Weight per tender class: log(n / firms whose sales match it), with the same two-way prefix rule as
+    the fit. A generic code ('500' repair services) matches many firms and weighs little; a specific one
+    ('35331' cartridges) matches few and weighs a lot. A class no firm ever sold takes the median of the
+    tender's other weights, so it still counts against the fit.
+
+    df(k) gives the number of firms matching class k; n is the number of firms with any CPV class."""
+    raw = {k: df(k) for k in t.classes}
+    w = {k: math.log(n / d) for k, d in raw.items() if d}
+    fill = statistics.median(w.values()) if w else 1.0
+    return {k: w.get(k, fill) for k in t.classes}
 
 
 def fit(t: Tender, firm_cpv, w: dict[str, float]) -> tuple[float, tuple[str, ...]]:
